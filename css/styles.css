@@ -1,0 +1,687 @@
+/**
+ * Academic Hub - Low-Fidelity Wireframe Stylesheet
+ * 
+ * Faithfully mirrors the monochrome, minimalist low-fidelity aesthetic
+ * defined in wireframe.pdf and Assignment 3.
+ * 
+ * Simple, well-commented CSS for easy explanation in first-semester B.Tech review.
+ */
+
+:root {
+  --bg-canvas: #f5f5f7;
+  --bg-card: #ffffff;
+  --text-primary: #111111;
+  --text-muted: #666666;
+  --text-light: #888888;
+  --border-dark: #111111;
+  --border-light: #e0e0e0;
+  --border-mid: #cccccc;
+  --btn-primary-bg: #111111;
+  --btn-primary-text: #ffffff;
+  --badge-bg: #111111;
+  --badge-text: #ffffff;
+  --font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --max-content-width: 960px;
+}
+
+/* --- RESET & GLOBAL BASE --- */
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: var(--font-family);
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  line-height: 1.5;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Header utility banner (indicates student mode) */
+.student-bar {
+  background-color: #ffffff;
+  border-bottom: 1px solid var(--border-light);
+  padding: 8px 24px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.student-bar .brand-badge {
+  font-weight: 700;
+  color: var(--text-primary);
+  letter-spacing: -0.2px;
+}
+
+.student-bar .prototype-tag {
+  background: #eee;
+  padding: 2px 8px;
+  border-radius: 12px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #333;
+}
+
+/* App Main Container */
+#app {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 32px 20px 48px;
+  max-width: var(--max-content-width);
+  width: 100%;
+  margin: 0 auto;
+}
+
+/* --- TOP NAVIGATION BAR (Header on Screens 1, 2, 3) --- */
+.nav-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 28px;
+  min-height: 40px;
+}
+
+.btn-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  background-color: #ffffff;
+  color: var(--text-primary);
+  border: 1px solid var(--border-dark);
+  border-radius: var(--radius-sm);
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.btn-back:hover {
+  background-color: #f0f0f0;
+}
+
+.breadcrumbs {
+  font-size: 13px;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.breadcrumbs a {
+  color: var(--text-muted);
+  text-decoration: none;
+}
+
+.breadcrumbs a:hover {
+  text-decoration: underline;
+  color: var(--text-primary);
+}
+
+.breadcrumbs .separator {
+  color: var(--text-light);
+  font-size: 11px;
+}
+
+.breadcrumbs .current {
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+/* --- COMMON SCREEN TITLES --- */
+.screen-title {
+  font-size: 32px;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+  color: var(--text-primary);
+  margin-bottom: 4px;
+}
+
+.screen-subtitle {
+  font-size: 15px;
+  color: var(--text-muted);
+  margin-bottom: 24px;
+}
+
+/* --- SCREEN 1: SELECTION SCREEN (wireframe.pdf Page 4) --- */
+.selection-container {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex: 1;
+  min-height: 60vh;
+}
+
+.selection-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-dark);
+  border-radius: var(--radius-sm);
+  padding: 44px 40px;
+  width: 100%;
+  max-width: 620px;
+  text-align: center;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
+}
+
+.selection-card h1 {
+  font-size: 32px;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+
+.selection-card .subtitle {
+  font-size: 15px;
+  color: var(--text-muted);
+  margin-bottom: 24px;
+}
+
+.selection-card hr {
+  border: 0;
+  border-top: 1px solid var(--border-light);
+  margin-bottom: 28px;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  margin-bottom: 24px;
+  text-align: left;
+}
+
+.form-grid-college {
+  grid-column: 1 / -1;
+  margin-bottom: 4px;
+}
+
+.form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.form-field label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: capitalize;
+}
+
+.form-field select {
+  padding: 10px 12px;
+  font-size: 14px;
+  font-family: inherit;
+  border: 1px solid var(--border-dark);
+  border-radius: var(--radius-sm);
+  background-color: #ffffff;
+  color: var(--text-primary);
+  outline: none;
+  cursor: pointer;
+  appearance: none;
+  background-image: url("data:image/svg+xml;charset=UTF-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2212%22%20height%3D%2212%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23111%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpolyline%20points%3D%226%209%2012%2015%2018%209%22%3E%3C%2Fpolyline%3E%3C%2Fsvg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  padding-right: 32px;
+}
+
+.btn-primary {
+  display: inline-block;
+  width: 100%;
+  padding: 12px 24px;
+  background-color: var(--btn-primary-bg);
+  color: var(--btn-primary-text);
+  border: 1px solid var(--btn-primary-bg);
+  border-radius: var(--radius-sm);
+  font-size: 15px;
+  font-weight: 600;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  transition: opacity 0.15s ease, background-color 0.15s ease;
+}
+
+.btn-primary:hover {
+  background-color: #2b2b2b;
+}
+
+/* --- SCREEN 2: SUBJECT LIST SCREEN (wireframe.pdf Page 1) --- */
+.subjects-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  margin-bottom: 20px;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+/* Usability Improvement 1: Quick Semester Switcher */
+.semester-quick-switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #ffffff;
+  border: 1px solid var(--border-dark);
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+}
+
+.semester-quick-switch label {
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.semester-quick-switch select {
+  border: none;
+  font-size: 13px;
+  font-weight: 600;
+  outline: none;
+  cursor: pointer;
+  background: transparent;
+}
+
+.subject-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.subject-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: var(--bg-card);
+  border: 1px solid var(--border-dark);
+  border-radius: var(--radius-sm);
+  padding: 18px 24px;
+  text-decoration: none;
+  color: var(--text-primary);
+  transition: transform 0.12s ease, box-shadow 0.12s ease, background-color 0.12s ease;
+}
+
+.subject-card:hover {
+  background-color: #fafafa;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+}
+
+.subject-card-left {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.subject-number {
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--text-muted);
+  width: 20px;
+}
+
+.subject-name {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.2px;
+}
+
+.subject-code-tag {
+  font-size: 11px;
+  background: #eee;
+  padding: 2px 6px;
+  border-radius: 3px;
+  color: #555;
+  margin-left: 8px;
+  font-weight: normal;
+}
+
+.subject-chevron {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+/* --- SCREEN 3: SUBJECT DETAILS & VERIFICATION (wireframe.pdf Page 2) --- */
+.verification-banner {
+  background-color: var(--badge-bg);
+  color: var(--badge-text);
+  padding: 14px 20px;
+  border-radius: var(--radius-sm);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.2px;
+  margin-bottom: 24px;
+}
+
+.verification-banner .icon-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+}
+
+.details-grid {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  gap: 24px;
+  align-items: start;
+}
+
+.info-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-dark);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.info-card-header {
+  padding: 14px 20px;
+  font-size: 15px;
+  font-weight: 700;
+  border-bottom: 1px solid var(--border-dark);
+  background: #ffffff;
+}
+
+.info-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.info-table tr {
+  border-bottom: 1px solid var(--border-light);
+}
+
+.info-table tr:last-child {
+  border-bottom: none;
+}
+
+.info-table td {
+  padding: 16px 20px;
+  font-size: 14px;
+}
+
+.info-table td.label-col {
+  width: 38%;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.info-table td.value-col {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.right-cards-col {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.next-step-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-dark);
+  border-radius: var(--radius-sm);
+  padding: 24px;
+}
+
+.next-step-card .card-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: capitalize;
+  margin-bottom: 8px;
+}
+
+.next-step-card .card-text {
+  font-size: 14px;
+  color: var(--text-primary);
+  margin-bottom: 20px;
+  line-height: 1.4;
+}
+
+.action-buttons-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Usability Improvement 2: Download button */
+.btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  padding: 11px 20px;
+  background-color: #ffffff;
+  color: var(--text-primary);
+  border: 1px solid var(--border-dark);
+  border-radius: var(--radius-sm);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.btn-secondary:hover {
+  background-color: #f0f0f0;
+}
+
+.meaning-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-dark);
+  border-radius: var(--radius-sm);
+  padding: 20px;
+}
+
+.meaning-card h3 {
+  font-size: 14px;
+  font-weight: 700;
+  margin-bottom: 12px;
+}
+
+.meaning-card p {
+  font-size: 13px;
+  color: var(--text-muted);
+  margin-bottom: 8px;
+  line-height: 1.45;
+}
+
+.meaning-card p:last-child {
+  margin-bottom: 0;
+}
+
+.meaning-card strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+/* --- SCREEN 4: SYLLABUS VIEWER SCREEN (wireframe.pdf Page 3) --- */
+.viewer-top-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.viewer-title-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.viewer-badge {
+  background: var(--badge-bg);
+  color: var(--badge-text);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 3px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.viewer-actions {
+  display: flex;
+  gap: 10px;
+}
+
+/* Paper Document Sheet Simulation */
+.document-sheet-wrapper {
+  background-color: #e2e4e8;
+  padding: 32px 20px;
+  border: 1px solid var(--border-dark);
+  border-radius: var(--radius-sm);
+  display: flex;
+  justify-content: center;
+}
+
+.document-sheet {
+  background: #ffffff;
+  width: 100%;
+  max-width: 760px;
+  min-height: 800px;
+  padding: 56px 64px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+  border: 1px solid #d0d7de;
+}
+
+.doc-header {
+  margin-bottom: 32px;
+}
+
+.doc-header h2 {
+  font-size: 24px;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+
+.doc-header .doc-meta {
+  font-size: 13px;
+  color: var(--text-muted);
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.doc-divider {
+  border: 0;
+  border-top: 1px solid var(--border-light);
+  margin: 16px 0 28px;
+}
+
+.unit-block {
+  margin-bottom: 28px;
+}
+
+.unit-title {
+  font-size: 16px;
+  font-weight: 700;
+  margin-bottom: 8px;
+  color: var(--text-primary);
+}
+
+.unit-desc {
+  font-size: 13px;
+  color: var(--text-muted);
+  margin-bottom: 10px;
+  font-style: italic;
+}
+
+.unit-topics {
+  list-style-type: disc;
+  padding-left: 20px;
+  font-size: 14px;
+  color: #333333;
+}
+
+.unit-topics li {
+  margin-bottom: 6px;
+  line-height: 1.45;
+}
+
+/* --- FOOTER --- */
+.site-footer {
+  border-top: 1px solid var(--border-light);
+  padding: 16px 24px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-muted);
+  background: #ffffff;
+}
+
+/* --- RESPONSIVE DESIGN --- */
+@media (max-width: 768px) {
+  .details-grid {
+    grid-template-columns: 1fr;
+  }
+  
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
+  
+  .document-sheet {
+    padding: 32px 24px;
+  }
+
+  .nav-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .selection-card {
+    padding: 28px 20px;
+  }
+}
+
+/* --- PRINT / SAVE PDF STYLES (Supports Interviewee 2 Download Feedback) --- */
+@media print {
+  body {
+    background: #ffffff;
+    color: #000000;
+  }
+
+  .student-bar,
+  .nav-header,
+  .viewer-top-bar,
+  .site-footer {
+    display: none !important;
+  }
+
+  #app {
+    padding: 0;
+    max-width: 100%;
+  }
+
+  .document-sheet-wrapper {
+    background: transparent;
+    padding: 0;
+    border: none;
+  }
+
+  .document-sheet {
+    box-shadow: none;
+    border: none;
+    padding: 0;
+    max-width: 100%;
+  }
+}
