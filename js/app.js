@@ -161,9 +161,9 @@ async function router() {
 
     if (currentToken !== routeRenderToken) return;
 
+    const publicCollegeResources = collegeResources.filter((res) => res.isPublic !== false);
     const resourceCountsByUid = {};
-    collegeResources.forEach((res) => {
-      if (res.isPublic === false) return;
+    publicCollegeResources.forEach((res) => {
       const uid = res.uploadedByUid;
       if (uid) {
         resourceCountsByUid[uid] = (resourceCountsByUid[uid] || 0) + 1;
@@ -174,6 +174,7 @@ async function router() {
       college,
       collegeId,
       contributors,
+      collegeResources: publicCollegeResources,
       resourceCountsByUid,
       activeRole: "all",
       error
@@ -215,16 +216,38 @@ async function router() {
 
     if (currentToken !== routeRenderToken) return;
 
+    const isOwnProfile = Boolean(authState.user && authState.user.uid === userId);
+
     appContainer.innerHTML = Components.renderProfileScreen({
       profile,
       userId,
       resources,
       activeType: "All",
+      isOwnProfile,
       error
     });
     if (profile && !error) {
       bindProfileScreenEvents({ resources });
     }
+    return;
+  }
+
+  // ROUTE: Add / Publish Resource (`#/add-resource`)
+  if (pathParts[0] === "add-resource") {
+    if (authState.user && !authState.profile) {
+      try {
+        authState.profile = await AcademicHubDB.getUserById(authState.user.uid);
+      } catch (err) {
+        console.warn("Could not load profile for resource form:", err);
+      }
+      if (currentToken !== routeRenderToken) return;
+    }
+
+    appContainer.innerHTML = Components.renderAddResourceScreen({
+      authState,
+      isAuthLoading: !authState.initialized
+    });
+    bindAddResourceEvents();
     return;
   }
 
@@ -391,6 +414,117 @@ function bindProfileScreenEvents({ resources }) {
         activeType: selectedType
       });
     });
+  });
+}
+
+/**
+ * Displays a validation or publish message inside #/add-resource.
+ */
+function showAddResourceAlert(message, type = "error") {
+  const alertBox = document.getElementById("add-resource-alert");
+  if (!alertBox) return;
+
+  alertBox.textContent = message;
+  alertBox.className = `auth-alert auth-alert-${type}`;
+  alertBox.hidden = false;
+}
+
+/**
+ * Event Bindings for Add / Publish Resource Screen (#/add-resource)
+ */
+function bindAddResourceEvents() {
+  const form = document.getElementById("add-resource-form");
+  if (!form) return;
+
+  const ALLOWED_TYPES = new Set(["Syllabus", "PYQ", "Notes", "Assignment", "Other"]);
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+
+    const alertBox = document.getElementById("add-resource-alert");
+    if (alertBox) {
+      alertBox.textContent = "";
+      alertBox.hidden = true;
+    }
+
+    if (!authState.user) {
+      showAddResourceAlert("Please log in before publishing a resource.", "error");
+      return;
+    }
+
+    const type = (document.getElementById("resource-type")?.value || "").trim();
+    const title = (document.getElementById("resource-title")?.value || "").trim();
+    const subject = (document.getElementById("resource-subject")?.value || "").trim();
+    const description = (document.getElementById("resource-description")?.value || "").trim();
+    const fileUrl = (document.getElementById("resource-url")?.value || "").trim();
+    const submitBtn = document.getElementById("btn-publish-resource");
+
+    if (!ALLOWED_TYPES.has(type)) {
+      showAddResourceAlert("Please select a valid resource type.", "error");
+      return;
+    }
+    if (!title) {
+      showAddResourceAlert("Please enter a resource title.", "error");
+      return;
+    }
+    if (!subject) {
+      showAddResourceAlert("Please enter the subject name or code.", "error");
+      return;
+    }
+    if (!description) {
+      showAddResourceAlert("Please enter a short description.", "error");
+      return;
+    }
+    if (!fileUrl || !Components.isValidHttpUrl(fileUrl)) {
+      showAddResourceAlert(
+        "Please enter a valid resource URL starting with http:// or https://.",
+        "error"
+      );
+      return;
+    }
+
+    const profile = authState.profile || {};
+    const contributorName = profile.name || authState.user.displayName || authState.user.email || "Contributor";
+    const contributorRole = profile.role === "teacher" ? "teacher" : "student";
+    const collegeId = profile.collegeId || state.collegeId || "eng-main";
+    const collegeName =
+      profile.collegeName ||
+      ACADEMIC_DATA.colleges.find((c) => c.id === collegeId)?.name ||
+      collegeId;
+
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = "Publishing...";
+    }
+
+    try {
+      await AcademicHubDB.createResource({
+        title,
+        type,
+        subject,
+        description,
+        uploadedByUid: authState.user.uid,
+        uploadedByName: contributorName,
+        uploadedByRole: contributorRole,
+        collegeId,
+        collegeName,
+        fileUrl,
+        isPublic: true
+      });
+
+      window.location.hash = `#/profile/${encodeURIComponent(authState.user.uid)}`;
+    } catch (err) {
+      console.error("Failed to publish resource:", err);
+      showAddResourceAlert(
+        err?.message || "Could not publish resource to Firestore. Please try again.",
+        "error"
+      );
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = "Publish Resource";
+      }
+    }
   });
 }
 
@@ -754,7 +888,11 @@ document.addEventListener("DOMContentLoaded", () => {
     renderHeaderAuth();
 
     const currentHash = window.location.hash || "#/";
-    if (currentHash.startsWith("#/auth")) {
+    if (
+      currentHash.startsWith("#/auth") ||
+      currentHash.startsWith("#/add-resource") ||
+      currentHash.startsWith("#/profile/")
+    ) {
       router();
     }
   });

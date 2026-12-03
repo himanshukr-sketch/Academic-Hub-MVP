@@ -205,6 +205,7 @@ const Components = {
     college = null,
     collegeId = "",
     contributors = [],
+    collegeResources = [],
     resourceCountsByUid = {},
     activeRole = "all",
     isLoading = false,
@@ -304,14 +305,43 @@ const Components = {
             collegeName: college.name
           })}
         </div>
+
+        <div class="college-resources-section">
+          <h2 class="section-heading">Shared Resources at ${esc(college.name)} (${collegeResources.length})</h2>
+          <div id="college-resources-list" class="contributor-list">
+            ${this.renderProfileResourcesList({
+              resources: collegeResources,
+              activeType: "All",
+              showContributor: true,
+              emptyMessage: "No academic resources have been shared at this college yet."
+            })}
+          </div>
+        </div>
       </div>
     `;
   },
 
   /**
-   * Filters and renders academic resources contributed by a user on #/profile/:userId.
+   * Validates that a resource URL uses http:// or https://.
    */
-  renderProfileResourcesList({ resources = [], activeType = "All" } = {}) {
+  isValidHttpUrl(value) {
+    try {
+      const parsed = new URL(String(value || "").trim());
+      return parsed.protocol === "http:" || parsed.protocol === "https:";
+    } catch {
+      return false;
+    }
+  },
+
+  /**
+   * Filters and renders academic resources (shared by Profile Page and College Page).
+   */
+  renderProfileResourcesList({
+    resources = [],
+    activeType = "All",
+    showContributor = false,
+    emptyMessage = "No academic resources have been shared by this contributor yet."
+  } = {}) {
     const esc = (v) => this.escapeHtml(v);
 
     const filtered = resources.filter(
@@ -321,7 +351,7 @@ const Components = {
     if (resources.length === 0) {
       return `
         <div class="college-status-box">
-          No academic resources have been shared by this contributor yet.
+          ${esc(emptyMessage)}
         </div>
       `;
     }
@@ -329,7 +359,7 @@ const Components = {
     if (filtered.length === 0) {
       return `
         <div class="college-status-box">
-          No <strong>${esc(activeType)}</strong> resources found for this contributor.
+          No <strong>${esc(activeType)}</strong> resources found.
         </div>
       `;
     }
@@ -337,10 +367,20 @@ const Components = {
     return filtered
       .map((res) => {
         const typeLabel = res.type || "Other";
+        const hasSafeExternalUrl = res.fileUrl && this.isValidHttpUrl(res.fileUrl);
         const actionLink = res.legacySubjectId
           ? `<a href="#/subject/${esc(res.legacySubjectId)}" class="btn-view-profile">Open Syllabus <span>›</span></a>`
-          : res.fileUrl
-            ? `<a href="${esc(res.fileUrl)}" target="_blank" rel="noopener noreferrer" class="btn-view-profile">Open File <span>↗</span></a>`
+          : hasSafeExternalUrl
+            ? `<a href="${esc(res.fileUrl)}" target="_blank" rel="noopener noreferrer" class="btn-view-profile">Open Resource <span>↗</span></a>`
+            : "";
+
+        const contributorMeta =
+          showContributor && res.uploadedByName
+            ? `<span><strong>Shared by:</strong> ${
+                res.uploadedByUid
+                  ? `<a href="#/profile/${esc(res.uploadedByUid)}" class="inline-profile-link">${esc(res.uploadedByName)}</a>`
+                  : esc(res.uploadedByName)
+              }</span>`
             : "";
 
         return `
@@ -353,6 +393,7 @@ const Components = {
               <div class="contributor-meta">
                 ${res.subject ? `<span><strong>Subject:</strong> ${esc(res.subject)}</span>` : ""}
                 ${res.semester ? `<span><strong>Semester:</strong> ${esc(res.semester)}</span>` : ""}
+                ${contributorMeta}
               </div>
               ${res.description ? `<p class="resource-desc">${esc(res.description)}</p>` : ""}
             </div>
@@ -372,6 +413,7 @@ const Components = {
     userId = "",
     resources = [],
     activeType = "All",
+    isOwnProfile = false,
     isLoading = false,
     error = ""
   } = {}) {
@@ -468,8 +510,11 @@ const Components = {
                   : esc(profile.collegeName || "College")}
               </p>
             </div>
-            <div class="profile-stat-pill">
-              <strong>${resources.length}</strong> ${resources.length === 1 ? "Resource" : "Resources"} Shared
+            <div class="profile-actions-col">
+              <div class="profile-stat-pill">
+                <strong>${resources.length}</strong> ${resources.length === 1 ? "Resource" : "Resources"} Shared
+              </div>
+              ${isOwnProfile ? `<a href="#/add-resource" class="btn-add-resource" id="btn-add-resource">+ Add Resource</a>` : ""}
             </div>
           </div>
 
@@ -492,7 +537,9 @@ const Components = {
         </div>
 
         <div class="profile-resources-section">
-          <h2 class="section-heading">Shared Academic Resources</h2>
+          <div class="section-heading-row">
+            <h2 class="section-heading" style="margin-bottom: 0;">Shared Academic Resources</h2>
+          </div>
           <div class="directory-toolbar">
             <div class="filter-pills" role="group" aria-label="Filter resources by type">
               ${typePillsHtml}
@@ -503,6 +550,149 @@ const Components = {
             ${this.renderProfileResourcesList({ resources, activeType })}
           </div>
         </div>
+      </div>
+    `;
+  },
+
+  /**
+   * SCREEN 4 (Phase 5): Add / Publish Resource Screen (#/add-resource)
+   * Protected for signed-in users. Publishes URL-based resource metadata to Firestore.
+   */
+  renderAddResourceScreen({ authState = {}, isAuthLoading = false } = {}) {
+    const esc = (v) => this.escapeHtml(v);
+    const user = authState?.user || null;
+    const profile = authState?.profile || null;
+    const backHref = user ? `#/profile/${esc(user.uid)}` : "#/";
+    const backLabel = user ? "Back to My Profile" : "Back to Colleges";
+
+    const headerNav = `
+      <div class="nav-header">
+        <a href="${backHref}" class="btn-back">
+          <span>←</span> ${backLabel}
+        </a>
+        <nav class="breadcrumbs" aria-label="Breadcrumb">
+          <a href="#/">Home</a>
+          ${user ? `<span class="separator">›</span><a href="#/profile/${esc(user.uid)}">My Profile</a>` : ""}
+          <span class="separator">›</span>
+          <span class="current">Add Resource</span>
+        </nav>
+      </div>
+    `;
+
+    if (isAuthLoading) {
+      return `
+        <div>
+          ${headerNav}
+          <div class="college-status-box">Checking your account session...</div>
+        </div>
+      `;
+    }
+
+    if (!user) {
+      return `
+        <div>
+          ${headerNav}
+          <section class="auth-container">
+            <div class="auth-card">
+              <h1>Sign In Required</h1>
+              <p class="subtitle">
+                Only signed-in Teacher / Faculty and Student / Senior accounts can publish academic resources.
+                Public visitors can continue browsing colleges and resources without signing in.
+              </p>
+              <div class="auth-logged-in-actions">
+                <a href="#/auth" class="btn-primary">Login / Sign Up</a>
+                <a href="#/" class="btn-secondary">Back to Colleges</a>
+              </div>
+            </div>
+          </section>
+        </div>
+      `;
+    }
+
+    const contributorName = profile?.name || user.displayName || user.email || "Contributor";
+    const roleDisplay = profile?.role === "teacher" ? "Teacher / Faculty" : "Student / Senior";
+    const collegeName = profile?.collegeName || "College not set";
+
+    return `
+      <div>
+        ${headerNav}
+
+        <section class="auth-container">
+          <div class="auth-card add-resource-card">
+            <h1>Add Academic Resource</h1>
+            <p class="subtitle">Share a public Syllabus, PYQ, Notes, Assignment, or useful academic link.</p>
+
+            <div class="add-resource-meta">
+              <div><strong>Publishing as:</strong> ${esc(contributorName)} (${esc(roleDisplay)})</div>
+              <div><strong>College:</strong> ${esc(collegeName)}</div>
+            </div>
+
+            <div id="add-resource-alert" class="auth-alert" hidden aria-live="polite"></div>
+
+            <form id="add-resource-form" class="auth-form" novalidate>
+              <div class="form-field">
+                <label for="resource-type">Resource Type *</label>
+                <select id="resource-type" name="type" required>
+                  <option value="">Select resource type...</option>
+                  <option value="Syllabus">Syllabus</option>
+                  <option value="PYQ">PYQ (Previous Year Question)</option>
+                  <option value="Notes">Notes</option>
+                  <option value="Assignment">Assignment</option>
+                  <option value="Other">Other</option>
+                </select>
+              </div>
+
+              <div class="form-field">
+                <label for="resource-title">Title *</label>
+                <input
+                  type="text"
+                  id="resource-title"
+                  name="title"
+                  placeholder="e.g. Data Structures Unit 1–3 Lecture Notes"
+                  required
+                />
+              </div>
+
+              <div class="form-field">
+                <label for="resource-subject">Subject *</label>
+                <input
+                  type="text"
+                  id="resource-subject"
+                  name="subject"
+                  placeholder="e.g. Data Structures (CS101)"
+                  required
+                />
+              </div>
+
+              <div class="form-field">
+                <label for="resource-description">Description *</label>
+                <textarea
+                  id="resource-description"
+                  name="description"
+                  rows="3"
+                  placeholder="Briefly describe what this resource covers..."
+                  required
+                ></textarea>
+              </div>
+
+              <div class="form-field">
+                <label for="resource-url">Resource URL / Document Link *</label>
+                <input
+                  type="url"
+                  id="resource-url"
+                  name="fileUrl"
+                  placeholder="https://drive.google.com/... or http://..."
+                  required
+                />
+              </div>
+
+              <div class="add-resource-actions">
+                <button type="submit" class="btn-primary" id="btn-publish-resource">Publish Resource</button>
+                <a href="#/profile/${esc(user.uid)}" class="btn-secondary">Cancel</a>
+              </div>
+            </form>
+          </div>
+        </section>
       </div>
     `;
   },
