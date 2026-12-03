@@ -11,10 +11,10 @@
 
   <!-- Top Student Utility Bar -->
   <header class="student-bar">
-    <div class="brand-badge">Academic Hub</div>
-    <div>
-      <span class="prototype-tag">Working MVP · Student View</span>
-    </div>
+    <a href="#/" class="brand-badge">Academic Hub</a>
+    <nav class="header-auth" id="header-auth-controls" aria-label="Account navigation">
+      <a href="#/auth" class="btn-header-auth">Login / Sign Up</a>
+    </nav>
   </header>
 
   <!-- Main View Container (Swapped dynamically by router in js/app.js) -->
@@ -30,7 +30,7 @@
   <!-- Application Scripts in Dependency Order -->
   <script src="js/data.js"></script>
   <script src="js/components.js"></script>
-  <script src="js/app.js"></script>
+  <script type="module" src="js/app.js"></script>
 
 </body>
 </html>

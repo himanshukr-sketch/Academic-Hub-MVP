@@ -3,9 +3,19 @@
  * 
  * Manages:
  * - Application State (selected college, course, branch, semester)
- * - Hash-based client routing (#/, #/subjects, #/subject/:id, #/subject/:id/viewer)
- * - Event handling for forms, quick semester switches, and offline syllabus downloads
+ * - Firebase Auth Session State (user, profile)
+ * - Hash-based client routing (#/, #/auth, #/subjects, #/subject/:id, #/subject/:id/viewer)
+ * - Event handling for forms, quick semester switches, auth actions, and offline syllabus downloads
  */
+
+import {
+  signUpWithEmail,
+  loginWithEmail,
+  logoutUser,
+  subscribeToAuthChanges,
+  getReadableAuthError
+} from "./auth.js";
+import { isFirebaseConfigured } from "./firebase-config.js";
 
 // Application State
 const state = {
@@ -15,6 +25,15 @@ const state = {
   semesterId: 1,
   currentSubjectId: "chemistry"
 };
+
+// Authentication State (updated via Firebase onAuthStateChanged)
+const authState = {
+  initialized: false,
+  user: null,
+  profile: null
+};
+
+let activeAuthTab = "login";
 
 // Load saved preferences from localStorage if available
 function loadStateFromStorage() {
@@ -61,6 +80,16 @@ function router() {
   if (pathParts.length === 0 || pathParts[0] === "") {
     appContainer.innerHTML = Components.renderSelectionScreen(state);
     bindSelectionScreenEvents();
+    return;
+  }
+
+  // ROUTE: Login / Sign Up Screen (`#/auth`)
+  if (pathParts[0] === "auth") {
+    appContainer.innerHTML = Components.renderAuthScreen(authState, {
+      activeTab: activeAuthTab,
+      isConfigured: isFirebaseConfigured()
+    });
+    bindAuthScreenEvents();
     return;
   }
 
@@ -232,9 +261,227 @@ function generateSyllabusTextFile(subject) {
   return text;
 }
 
+/**
+ * Updates the top utility bar with Login/Sign Up or User Name + Logout controls.
+ */
+function renderHeaderAuth() {
+  const container = document.getElementById("header-auth-controls");
+  if (!container) return;
+
+  if (!authState.user) {
+    container.innerHTML = `<a href="#/auth" class="btn-header-auth">Login / Sign Up</a>`;
+    return;
+  }
+
+  const displayName = Components.escapeHtml(
+    authState.profile?.name || authState.user.displayName || authState.user.email || "Account"
+  );
+  const roleLabel = authState.profile?.roleLabel
+    ? `<span class="header-role-tag">${Components.escapeHtml(authState.profile.roleLabel)}</span>`
+    : "";
+
+  container.innerHTML = `
+    <a href="#/auth" class="header-user-pill" title="View account status">
+      <span>${displayName}</span>
+      ${roleLabel}
+    </a>
+    <button type="button" class="btn-header-logout" id="btn-header-logout">Logout</button>
+  `;
+
+  const logoutBtn = document.getElementById("btn-header-logout");
+  if (logoutBtn) {
+    logoutBtn.addEventListener("click", async () => {
+      logoutBtn.disabled = true;
+      try {
+        await logoutUser();
+      } catch (err) {
+        console.error("Logout error:", err);
+      } finally {
+        logoutBtn.disabled = false;
+      }
+    });
+  }
+}
+
+/**
+ * Displays a feedback banner inside the #/auth card.
+ */
+function showAuthAlert(message, type = "error") {
+  const alertBox = document.getElementById("auth-alert");
+  if (!alertBox) return;
+
+  alertBox.textContent = message;
+  alertBox.className = `auth-alert auth-alert-${type}`;
+  alertBox.hidden = false;
+}
+
+function clearAuthAlert() {
+  const alertBox = document.getElementById("auth-alert");
+  if (!alertBox) return;
+
+  alertBox.textContent = "";
+  alertBox.hidden = true;
+}
+
+/**
+ * Event Bindings for #/auth (Login / Sign Up Screen)
+ */
+function bindAuthScreenEvents() {
+  const signedInLogoutBtn = document.getElementById("btn-auth-logout");
+  if (signedInLogoutBtn) {
+    signedInLogoutBtn.addEventListener("click", async () => {
+      signedInLogoutBtn.disabled = true;
+      try {
+        await logoutUser();
+      } catch (err) {
+        console.error("Logout failed:", err);
+      } finally {
+        signedInLogoutBtn.disabled = false;
+      }
+    });
+    return;
+  }
+
+  const tabButtons = document.querySelectorAll("[data-auth-tab]");
+  const loginForm = document.getElementById("login-form");
+  const signupForm = document.getElementById("signup-form");
+
+  tabButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const targetTab = btn.getAttribute("data-auth-tab");
+      activeAuthTab = targetTab === "signup" ? "signup" : "login";
+
+      tabButtons.forEach((tabBtn) => {
+        const isActive = tabBtn.getAttribute("data-auth-tab") === activeAuthTab;
+        tabBtn.classList.toggle("active", isActive);
+        tabBtn.setAttribute("aria-selected", String(isActive));
+      });
+
+      if (loginForm) loginForm.hidden = activeAuthTab !== "login";
+      if (signupForm) signupForm.hidden = activeAuthTab !== "signup";
+      clearAuthAlert();
+    });
+  });
+
+  // Dynamic Student ID / Faculty ID field label & placeholder
+  const roleSelect = document.getElementById("signup-role");
+  const academicIdLabel = document.getElementById("signup-academic-id-label");
+  const academicIdInput = document.getElementById("signup-academic-id");
+
+  if (roleSelect && academicIdLabel && academicIdInput) {
+    const syncAcademicIdField = () => {
+      if (roleSelect.value === "teacher") {
+        academicIdLabel.textContent = "Faculty ID (Test/MVP)";
+        academicIdInput.placeholder = "e.g. FAC-2026-001";
+      } else {
+        academicIdLabel.textContent = "Student ID (Test/MVP)";
+        academicIdInput.placeholder = "e.g. STU-2026-001";
+      }
+    };
+    roleSelect.addEventListener("change", syncAcademicIdField);
+    syncAcademicIdField();
+  }
+
+  // Login Form Submit
+  if (loginForm) {
+    loginForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      clearAuthAlert();
+
+      const email = document.getElementById("login-email")?.value || "";
+      const password = document.getElementById("login-password")?.value || "";
+      const submitBtn = document.getElementById("btn-login-submit");
+
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = "Logging in...";
+      }
+
+      try {
+        const result = await loginWithEmail(email, password);
+        authState.user = result.user;
+        authState.profile = result.profile;
+        renderHeaderAuth();
+        window.location.hash = "#/";
+      } catch (err) {
+        showAuthAlert(getReadableAuthError(err), "error");
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = "Login";
+        }
+      }
+    });
+  }
+
+  // Sign Up Form Submit
+  if (signupForm) {
+    signupForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      clearAuthAlert();
+
+      const name = document.getElementById("signup-name")?.value || "";
+      const email = document.getElementById("signup-email")?.value || "";
+      const password = document.getElementById("signup-password")?.value || "";
+      const collegeSelect = document.getElementById("signup-college");
+      const collegeId = collegeSelect?.value || "eng-main";
+      const collegeName =
+        ACADEMIC_DATA.colleges.find((c) => c.id === collegeId)?.name || collegeId;
+      const role = document.getElementById("signup-role")?.value || "student";
+      const academicId = document.getElementById("signup-academic-id")?.value || "";
+      const submitBtn = document.getElementById("btn-signup-submit");
+
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = "Creating Account...";
+      }
+
+      try {
+        const result = await signUpWithEmail({
+          name,
+          email,
+          password,
+          collegeId,
+          collegeName,
+          role,
+          academicId
+        });
+
+        authState.user = result.user;
+        authState.profile = result.profile;
+        renderHeaderAuth();
+        router();
+      } catch (err) {
+        showAuthAlert(getReadableAuthError(err), "error");
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = "Create Test Account";
+        }
+      }
+    });
+  }
+}
+
 // Initialize on DOM ready
 document.addEventListener("DOMContentLoaded", () => {
   loadStateFromStorage();
+  renderHeaderAuth();
   window.addEventListener("hashchange", router);
   router(); // Initial route trigger
+
+  // Keep UI synced with Firebase Auth session across reloads
+  subscribeToAuthChanges(({ user, profile }) => {
+    authState.initialized = true;
+    authState.user = user;
+    if (profile || !user) {
+      authState.profile = profile;
+    }
+    renderHeaderAuth();
+
+    const currentHash = window.location.hash || "#/";
+    if (currentHash.startsWith("#/auth")) {
+      router();
+    }
+  });
 });

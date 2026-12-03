@@ -328,5 +328,254 @@ const Components = {
         </div>
       </div>
     `;
+  },
+
+  /**
+   * Escapes user-provided strings before rendering into HTML templates.
+   */
+  escapeHtml(value) {
+    return String(value ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  },
+
+  /**
+   * SCREEN 5 (Phase 1): Login / Sign Up Screen (#/auth)
+   * Provides Email/Password Login and Sign Up with Name, College, Role,
+   * and dynamic Student ID / Faculty ID collection for test MVP accounts.
+   */
+  renderAuthScreen(authState, options = {}) {
+    const { activeTab = "login", isConfigured = true } = options;
+    const esc = (v) => this.escapeHtml(v);
+
+    const configNoticeHtml = !isConfigured
+      ? `
+        <div class="auth-notice-box" role="status">
+          <strong>Firebase Setup Needed:</strong> Add your <code>academic-hub-mvp</code> Web App
+          credentials (<code>apiKey</code>, <code>messagingSenderId</code>, <code>appId</code>) in
+          <code>js/firebase-config.js</code> before testing Sign Up or Login.
+        </div>
+      `
+      : "";
+
+    if (authState?.user) {
+      const profile = authState.profile || {};
+      const displayName = profile.name || authState.user.displayName || authState.user.email || "User";
+      const roleLabel = profile.roleLabel || (profile.role === "teacher" ? "Teacher/Faculty" : "Student/Senior");
+      const idLabel = profile.role === "teacher" ? "Faculty ID" : "Student ID";
+
+      return `
+        <div>
+          <div class="nav-header">
+            <a href="#/" class="btn-back">
+              <span>←</span> Back to Home
+            </a>
+            <nav class="breadcrumbs" aria-label="Breadcrumb">
+              <a href="#/">Home</a>
+              <span class="separator">›</span>
+              <span class="current">Account</span>
+            </nav>
+          </div>
+
+          <section class="auth-container">
+            <div class="auth-card">
+              <div class="auth-signed-in-badge">✓ Signed In</div>
+              <h1>${esc(displayName)}</h1>
+              <p class="subtitle">Your test/MVP account session is active across page reloads.</p>
+
+              <div class="info-card auth-profile-summary">
+                <div class="info-card-header">Saved Firestore Profile (users/${esc(authState.user.uid)})</div>
+                <table class="info-table">
+                  <tbody>
+                    <tr>
+                      <td class="label-col">Name</td>
+                      <td class="value-col">${esc(profile.name || "Not saved yet")}</td>
+                    </tr>
+                    <tr>
+                      <td class="label-col">Email</td>
+                      <td class="value-col">${esc(profile.email || authState.user.email || "—")}</td>
+                    </tr>
+                    <tr>
+                      <td class="label-col">College</td>
+                      <td class="value-col">${esc(profile.collegeName || "—")}</td>
+                    </tr>
+                    <tr>
+                      <td class="label-col">Role</td>
+                      <td class="value-col">${esc(roleLabel)}</td>
+                    </tr>
+                    <tr>
+                      <td class="label-col">${esc(idLabel)}</td>
+                      <td class="value-col">${esc(profile.academicId || "—")}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div class="auth-logged-in-actions">
+                <a href="#/" class="btn-primary">Continue Browsing</a>
+                <button type="button" class="btn-secondary" id="btn-auth-logout">Logout</button>
+              </div>
+            </div>
+          </section>
+        </div>
+      `;
+    }
+
+    const collegesOptions = ACADEMIC_DATA.colleges
+      .map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`)
+      .join("");
+
+    const isLogin = activeTab !== "signup";
+
+    return `
+      <div>
+        <div class="nav-header">
+          <a href="#/" class="btn-back">
+            <span>←</span> Back to Home
+          </a>
+          <nav class="breadcrumbs" aria-label="Breadcrumb">
+            <a href="#/">Home</a>
+            <span class="separator">›</span>
+            <span class="current">Login / Sign Up</span>
+          </nav>
+        </div>
+
+        <section class="auth-container">
+          <div class="auth-card">
+            <h1>Academic Hub Account</h1>
+            <p class="subtitle">Sign in or create a test account. Public syllabus browsing works without login.</p>
+
+            <div class="auth-mvp-notice">
+              <strong>Test / Sample MVP Accounts Only:</strong> Do not enter real passwords or sensitive personal information.
+            </div>
+
+            ${configNoticeHtml}
+
+            <div class="auth-tabs" role="tablist" aria-label="Authentication mode">
+              <button
+                type="button"
+                class="auth-tab ${isLogin ? "active" : ""}"
+                data-auth-tab="login"
+                role="tab"
+                aria-selected="${isLogin}"
+              >
+                Login
+              </button>
+              <button
+                type="button"
+                class="auth-tab ${!isLogin ? "active" : ""}"
+                data-auth-tab="signup"
+                role="tab"
+                aria-selected="${!isLogin}"
+              >
+                Sign Up
+              </button>
+            </div>
+
+            <div id="auth-alert" class="auth-alert" hidden aria-live="polite"></div>
+
+            <!-- Login Form -->
+            <form id="login-form" class="auth-form" ${isLogin ? "" : "hidden"}>
+              <div class="form-field">
+                <label for="login-email">Email</label>
+                <input
+                  type="email"
+                  id="login-email"
+                  name="email"
+                  placeholder="student@example.edu"
+                  autocomplete="email"
+                  required
+                />
+              </div>
+
+              <div class="form-field">
+                <label for="login-password">Password</label>
+                <input
+                  type="password"
+                  id="login-password"
+                  name="password"
+                  placeholder="Enter your password"
+                  autocomplete="current-password"
+                  required
+                />
+              </div>
+
+              <button type="submit" class="btn-primary" id="btn-login-submit">Login</button>
+            </form>
+
+            <!-- Sign Up Form -->
+            <form id="signup-form" class="auth-form" ${!isLogin ? "" : "hidden"}>
+              <div class="form-field">
+                <label for="signup-name">Full Name</label>
+                <input
+                  type="text"
+                  id="signup-name"
+                  name="name"
+                  placeholder="e.g. Aarav Sharma"
+                  autocomplete="name"
+                  required
+                />
+              </div>
+
+              <div class="form-field">
+                <label for="signup-email">Email (Test/MVP)</label>
+                <input
+                  type="email"
+                  id="signup-email"
+                  name="email"
+                  placeholder="e.g. aarav.test@example.edu"
+                  autocomplete="email"
+                  required
+                />
+              </div>
+
+              <div class="form-field">
+                <label for="signup-password">Password</label>
+                <input
+                  type="password"
+                  id="signup-password"
+                  name="password"
+                  placeholder="At least 6 characters"
+                  autocomplete="new-password"
+                  minlength="6"
+                  required
+                />
+              </div>
+
+              <div class="form-field">
+                <label for="signup-college">College</label>
+                <select id="signup-college" name="college" required>
+                  ${collegesOptions}
+                </select>
+              </div>
+
+              <div class="form-field">
+                <label for="signup-role">Role</label>
+                <select id="signup-role" name="role" required>
+                  <option value="student">Student/Senior</option>
+                  <option value="teacher">Teacher/Faculty</option>
+                </select>
+              </div>
+
+              <div class="form-field">
+                <label for="signup-academic-id" id="signup-academic-id-label">Student ID (Test/MVP)</label>
+                <input
+                  type="text"
+                  id="signup-academic-id"
+                  name="academicId"
+                  placeholder="e.g. STU-2026-001"
+                  required
+                />
+              </div>
+
+              <button type="submit" class="btn-primary" id="btn-signup-submit">Create Test Account</button>
+            </form>
+          </div>
+        </section>
+      </div>
+    `;
   }
 };
