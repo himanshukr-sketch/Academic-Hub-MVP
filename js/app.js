@@ -16,6 +16,7 @@ import {
   getReadableAuthError
 } from "./auth.js";
 import { isFirebaseConfigured } from "./firebase-config.js";
+import * as AcademicHubDB from "./db.js";
 
 // Application State
 const state = {
@@ -462,6 +463,10 @@ function bindAuthScreenEvents() {
     });
   }
 }
+
+// Expose Firestore helpers & one-time seed helper for Phase 2 testing
+window.AcademicHubDB = AcademicHubDB;
+window.runAcademicHubSeed = () => AcademicHubDB.seedDatabase();
 
 // Initialize on DOM ready
 document.addEventListener("DOMContentLoaded", () => {
