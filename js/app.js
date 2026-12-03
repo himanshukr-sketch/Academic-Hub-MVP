@@ -135,28 +135,96 @@ async function router() {
     state.collegeId = collegeId;
     saveStateToStorage();
 
+    appContainer.innerHTML = Components.renderCollegePageScreen({
+      collegeId,
+      isLoading: true
+    });
+
     let college = collegeDirectoryState.colleges.find((c) => c.id === collegeId) || null;
+    let contributors = [];
+    let collegeResources = [];
     let error = "";
 
-    if (!college) {
-      appContainer.innerHTML = Components.renderCollegePageScreen({
-        collegeId,
-        isLoading: true
-      });
-      try {
-        college = await AcademicHubDB.getCollegeById(collegeId);
-      } catch (err) {
-        console.error("Failed to load college details:", err);
-        error = "Could not load college details from Firestore. Please try again.";
-      }
-      if (currentToken !== routeRenderToken) return;
+    try {
+      const [fetchedCollege, fetchedUsers, fetchedResources] = await Promise.all([
+        college ? Promise.resolve(college) : AcademicHubDB.getCollegeById(collegeId),
+        AcademicHubDB.getUsersByCollege(collegeId),
+        AcademicHubDB.getResourcesByCollege(collegeId)
+      ]);
+      college = fetchedCollege;
+      contributors = fetchedUsers;
+      collegeResources = fetchedResources;
+    } catch (err) {
+      console.error("Failed to load college directory:", err);
+      error = "Could not load college directory from Firestore. Please try again.";
     }
+
+    if (currentToken !== routeRenderToken) return;
+
+    const resourceCountsByUid = {};
+    collegeResources.forEach((res) => {
+      if (res.isPublic === false) return;
+      const uid = res.uploadedByUid;
+      if (uid) {
+        resourceCountsByUid[uid] = (resourceCountsByUid[uid] || 0) + 1;
+      }
+    });
 
     appContainer.innerHTML = Components.renderCollegePageScreen({
       college,
       collegeId,
+      contributors,
+      resourceCountsByUid,
+      activeRole: "all",
       error
     });
+    if (college && !error) {
+      bindCollegePageEvents({
+        contributors,
+        resourceCountsByUid,
+        collegeName: college.name
+      });
+    }
+    return;
+  }
+
+  // ROUTE: Contributor Profile Page (`#/profile/:userId`)
+  if (pathParts[0] === "profile" && pathParts[1]) {
+    const userId = decodeURIComponent(pathParts[1]);
+
+    appContainer.innerHTML = Components.renderProfileScreen({
+      userId,
+      isLoading: true
+    });
+
+    let profile = null;
+    let resources = [];
+    let error = "";
+
+    try {
+      const [fetchedProfile, fetchedResources] = await Promise.all([
+        AcademicHubDB.getUserById(userId),
+        AcademicHubDB.getResourcesByUser(userId)
+      ]);
+      profile = fetchedProfile;
+      resources = fetchedResources.filter((r) => r.isPublic !== false);
+    } catch (err) {
+      console.error("Failed to load contributor profile:", err);
+      error = "Could not load profile from Firestore. Please try again.";
+    }
+
+    if (currentToken !== routeRenderToken) return;
+
+    appContainer.innerHTML = Components.renderProfileScreen({
+      profile,
+      userId,
+      resources,
+      activeType: "All",
+      error
+    });
+    if (profile && !error) {
+      bindProfileScreenEvents({ resources });
+    }
     return;
   }
 
@@ -270,6 +338,60 @@ function bindCollegeSearchEvents() {
   }
 
   updateFilteredResults();
+}
+
+/**
+ * Event Bindings for College Page: Role Filter Tabs (#/college/:collegeId)
+ */
+function bindCollegePageEvents({ contributors, resourceCountsByUid, collegeName }) {
+  const roleButtons = document.querySelectorAll("[data-role-filter]");
+  const listContainer = document.getElementById("college-contributors-list");
+  if (!roleButtons.length || !listContainer) return;
+
+  roleButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const selectedRole = btn.getAttribute("data-role-filter") || "all";
+
+      roleButtons.forEach((tab) => {
+        const isActive = tab.getAttribute("data-role-filter") === selectedRole;
+        tab.classList.toggle("active", isActive);
+        tab.setAttribute("aria-pressed", String(isActive));
+      });
+
+      listContainer.innerHTML = Components.renderCollegeContributorsList({
+        contributors,
+        resourceCountsByUid,
+        activeRole: selectedRole,
+        collegeName
+      });
+    });
+  });
+}
+
+/**
+ * Event Bindings for Profile Page: Resource Type Filter Pills (#/profile/:userId)
+ */
+function bindProfileScreenEvents({ resources }) {
+  const typeButtons = document.querySelectorAll("[data-resource-type]");
+  const listContainer = document.getElementById("profile-resources-list");
+  if (!typeButtons.length || !listContainer) return;
+
+  typeButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const selectedType = btn.getAttribute("data-resource-type") || "All";
+
+      typeButtons.forEach((pill) => {
+        const isActive = pill.getAttribute("data-resource-type") === selectedType;
+        pill.classList.toggle("active", isActive);
+        pill.setAttribute("aria-pressed", String(isActive));
+      });
+
+      listContainer.innerHTML = Components.renderProfileResourcesList({
+        resources,
+        activeType: selectedType
+      });
+    });
+  });
 }
 
 /**
@@ -416,6 +538,7 @@ function renderHeaderAuth() {
     return;
   }
 
+  const uid = Components.escapeHtml(authState.user.uid);
   const displayName = Components.escapeHtml(
     authState.profile?.name || authState.user.displayName || authState.user.email || "Account"
   );
@@ -428,6 +551,7 @@ function renderHeaderAuth() {
       <span>${displayName}</span>
       ${roleLabel}
     </a>
+    <a href="#/profile/${uid}" class="btn-header-profile">My Profile</a>
     <button type="button" class="btn-header-logout" id="btn-header-logout">Logout</button>
   `;
 
