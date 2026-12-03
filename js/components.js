@@ -367,12 +367,11 @@ const Components = {
     return filtered
       .map((res) => {
         const typeLabel = res.type || "Other";
-        const hasSafeExternalUrl = res.fileUrl && this.isValidHttpUrl(res.fileUrl);
-        const actionLink = res.legacySubjectId
-          ? `<a href="#/subject/${esc(res.legacySubjectId)}" class="btn-view-profile">Open Syllabus <span>›</span></a>`
-          : hasSafeExternalUrl
-            ? `<a href="${esc(res.fileUrl)}" target="_blank" rel="noopener noreferrer" class="btn-view-profile">Open Resource <span>↗</span></a>`
-            : "";
+        const resourceId = res.id || "";
+        const actionLabel = res.legacySubjectId ? "View Syllabus" : "View Resource";
+        const actionLink = resourceId
+          ? `<a href="#/resource/${esc(resourceId)}" class="btn-view-profile">${actionLabel} <span>›</span></a>`
+          : "";
 
         const contributorMeta =
           showContributor && res.uploadedByName
@@ -388,7 +387,13 @@ const Components = {
             <div class="contributor-main">
               <div class="contributor-name-row">
                 <span class="resource-type-tag">${esc(typeLabel)}</span>
-                <h3 class="contributor-name">${esc(res.title || "Untitled Resource")}</h3>
+                <h3 class="contributor-name">
+                  ${
+                    resourceId
+                      ? `<a href="#/resource/${esc(resourceId)}" class="resource-title-link">${esc(res.title || "Untitled Resource")}</a>`
+                      : esc(res.title || "Untitled Resource")
+                  }
+                </h3>
               </div>
               <div class="contributor-meta">
                 ${res.subject ? `<span><strong>Subject:</strong> ${esc(res.subject)}</span>` : ""}
@@ -698,6 +703,288 @@ const Components = {
   },
 
   /**
+   * Renders unit-wise syllabus blocks cleanly (shared by Resource Viewer and Legacy Syllabus Viewer).
+   */
+  renderSyllabusUnitsHtml(units = []) {
+    const esc = (v) => this.escapeHtml(v);
+    return units
+      .map(
+        (unit) => `
+          <div class="unit-block">
+            <h3 class="unit-title">Unit ${esc(unit.unitNumber)} – ${esc(unit.title)}</h3>
+            ${unit.description ? `<p class="unit-desc">${esc(unit.description)}</p>` : ""}
+            <ul class="unit-topics">
+              ${(unit.topics || []).map((topic) => `<li>${esc(topic)}</li>`).join("")}
+            </ul>
+          </div>
+        `
+      )
+      .join("");
+  },
+
+  /**
+   * SCREEN 5 (Phase 6): Resource Detail & Viewer Screen (#/resource/:resourceId)
+   * Displays resource metadata, contributor info, safe external open action,
+   * graceful missing/invalid URL handling, and inline unit-wise view for seeded syllabi.
+   */
+  renderResourceDetailScreen({
+    resource = null,
+    resourceId = "",
+    legacySubject = null,
+    isLoading = false,
+    error = ""
+  } = {}) {
+    const esc = (v) => this.escapeHtml(v);
+
+    const backHref = resource?.uploadedByUid
+      ? `#/profile/${esc(resource.uploadedByUid)}`
+      : resource?.collegeId
+        ? `#/college/${esc(resource.collegeId)}`
+        : "#/";
+    const backLabel = resource?.uploadedByUid
+      ? "Back to Profile"
+      : resource?.collegeId
+        ? "Back to College"
+        : "Back to Colleges";
+
+    const headerNav = (crumbLabel) => `
+      <div class="nav-header">
+        <a href="${backHref}" class="btn-back">
+          <span>←</span> ${backLabel}
+        </a>
+        <nav class="breadcrumbs" aria-label="Breadcrumb">
+          <a href="#/">Home</a>
+          ${
+            resource?.collegeId
+              ? `<span class="separator">›</span><a href="#/college/${esc(resource.collegeId)}">${esc(resource.collegeName || "College")}</a>`
+              : ""
+          }
+          ${
+            resource?.uploadedByUid
+              ? `<span class="separator">›</span><a href="#/profile/${esc(resource.uploadedByUid)}">${esc(resource.uploadedByName || "Contributor")}</a>`
+              : ""
+          }
+          <span class="separator">›</span>
+          <span class="current">${esc(crumbLabel)}</span>
+        </nav>
+      </div>
+    `;
+
+    if (isLoading) {
+      return `
+        <div>
+          ${headerNav("Loading...")}
+          <div class="college-status-box">Loading resource details from Firestore...</div>
+        </div>
+      `;
+    }
+
+    if (error) {
+      return `
+        <div>
+          ${headerNav("Resource")}
+          <div class="college-status-box college-status-error">
+            <p>${esc(error)}</p>
+            <a href="#/" class="btn-secondary" style="width: auto; margin-top: 12px;">Back to Colleges</a>
+          </div>
+        </div>
+      `;
+    }
+
+    if (!resource) {
+      return `
+        <div>
+          ${headerNav("Unavailable")}
+          <div class="college-status-box">
+            <p>Resource "<strong>${esc(resourceId)}</strong>" was not found or is not publicly available.</p>
+            <a href="#/" class="btn-secondary" style="width: auto; margin-top: 12px;">Back to Colleges</a>
+          </div>
+        </div>
+      `;
+    }
+
+    const isTeacher = resource.uploadedByRole === "teacher";
+    const roleDisplay = isTeacher ? "Teacher / Faculty" : "Student / Senior";
+    const bannerClass = isTeacher ? "verification-banner" : "verification-banner student-contributor-banner";
+    const bannerIcon = isTeacher ? "✓" : "★";
+    const bannerText = isTeacher
+      ? `Shared by Teacher / Faculty · ${resource.uploadedByName || "Faculty"}`
+      : `Shared by Student / Senior · ${resource.uploadedByName || "Student/Senior"}`;
+
+    const hasSafeExternalUrl = Boolean(resource.fileUrl && this.isValidHttpUrl(resource.fileUrl));
+    const units =
+      Array.isArray(resource.syllabusUnits) && resource.syllabusUnits.length > 0
+        ? resource.syllabusUnits
+        : legacySubject?.syllabus?.units || [];
+    const hasSeededSyllabus = units.length > 0 || Boolean(legacySubject);
+
+    let urlDisplayHtml = `<span class="resource-unavailable-inline">Unavailable / Not provided</span>`;
+    if (hasSafeExternalUrl) {
+      urlDisplayHtml = `<code class="resource-url-text">${esc(resource.fileUrl)}</code>`;
+    } else if (hasSeededSyllabus && resource.fileUrl) {
+      urlDisplayHtml = `<code class="resource-url-text">${esc(resource.fileName || resource.fileUrl)}</code>`;
+    } else if (hasSeededSyllabus) {
+      urlDisplayHtml = `<span>Included inline below (Unit-wise Syllabus)</span>`;
+    }
+
+    let actionCardContent = "";
+    if (hasSafeExternalUrl) {
+      actionCardContent = `
+        <p class="card-text">Open the published document or resource link safely in a new browser tab.</p>
+        <div class="action-buttons-group">
+          <a
+            href="${esc(resource.fileUrl)}"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="btn-primary"
+            id="btn-open-external-resource"
+          >
+            Open Resource <span>↗</span>
+          </a>
+        </div>
+      `;
+    } else if (hasSeededSyllabus) {
+      actionCardContent = `
+        <p class="card-text">Read the unit-wise syllabus below or open the dedicated syllabus viewer.</p>
+        <div class="action-buttons-group">
+          ${
+            legacySubject
+              ? `<a href="#/subject/${esc(legacySubject.id)}/viewer" class="btn-primary" id="btn-open-legacy-viewer">Open Document</a>`
+              : ""
+          }
+          ${
+            legacySubject
+              ? `<button type="button" class="btn-secondary" id="btn-resource-download-syllabus"><span>↓</span> Download Syllabus</button>`
+              : ""
+          }
+          <button type="button" class="btn-secondary" id="btn-resource-print-syllabus"><span>🖨</span> Print / Save PDF</button>
+        </div>
+      `;
+    } else {
+      actionCardContent = `
+        <div class="resource-unavailable-box">
+          <strong>Resource link unavailable:</strong> This resource does not have a valid
+          <code>http://</code> or <code>https://</code> document URL attached.
+        </div>
+      `;
+    }
+
+    const inlineSyllabusHtml =
+      units.length > 0
+        ? `
+          <div class="resource-inline-sheet-section">
+            <div class="viewer-top-bar">
+              <div class="viewer-title-row">
+                <h2 class="section-heading" style="margin-bottom: 0;">Syllabus Document Preview</h2>
+                <span class="viewer-badge">✓ Faculty Verified · Current Version</span>
+              </div>
+            </div>
+            <div class="document-sheet-wrapper">
+              <article class="document-sheet" id="printable-syllabus">
+                <div class="doc-header">
+                  <h2>${esc(resource.title)}</h2>
+                  <div class="doc-meta">
+                    ${resource.subject ? `<span><strong>Subject:</strong> ${esc(resource.subject)}</span>` : ""}
+                    ${legacySubject?.syllabus?.credits ? `<span><strong>Credits:</strong> ${esc(legacySubject.syllabus.credits)}</span>` : ""}
+                    ${legacySubject?.syllabus?.effectiveYear ? `<span><strong>Effective:</strong> ${esc(legacySubject.syllabus.effectiveYear)}</span>` : ""}
+                  </div>
+                  <hr class="doc-divider" />
+                </div>
+                <div class="doc-units">
+                  ${this.renderSyllabusUnitsHtml(units)}
+                </div>
+              </article>
+            </div>
+          </div>
+        `
+        : "";
+
+    return `
+      <div>
+        ${headerNav(resource.title || "Resource")}
+
+        <div class="resource-detail-header">
+          <div class="contributor-name-row">
+            <span class="resource-type-tag">${esc(resource.type || "Other")}</span>
+            <h1 class="screen-title" style="margin-bottom: 0;">${esc(resource.title || "Untitled Resource")}</h1>
+          </div>
+          <p class="screen-subtitle" style="margin-top: 6px;">
+            ${esc(resource.subject || "Academic Resource")} · ${esc(resource.collegeName || "Academic Hub")}
+          </p>
+        </div>
+
+        <div class="${bannerClass}">
+          <span class="icon-check">${bannerIcon}</span>
+          <span>${esc(bannerText)}</span>
+        </div>
+
+        <div class="details-grid">
+          <div class="info-card">
+            <div class="info-card-header">Resource Details</div>
+            <table class="info-table">
+              <tbody>
+                <tr>
+                  <td class="label-col">Title</td>
+                  <td class="value-col">${esc(resource.title || "—")}</td>
+                </tr>
+                <tr>
+                  <td class="label-col">Resource Type</td>
+                  <td class="value-col">${esc(resource.type || "Other")}</td>
+                </tr>
+                <tr>
+                  <td class="label-col">Subject</td>
+                  <td class="value-col">${esc(resource.subject || "—")}</td>
+                </tr>
+                <tr>
+                  <td class="label-col">Description</td>
+                  <td class="value-col">${esc(resource.description || "No description provided.")}</td>
+                </tr>
+                <tr>
+                  <td class="label-col">Contributor Name</td>
+                  <td class="value-col">
+                    ${
+                      resource.uploadedByUid
+                        ? `<a href="#/profile/${esc(resource.uploadedByUid)}" class="inline-profile-link">${esc(resource.uploadedByName || resource.uploadedByUid)}</a>`
+                        : esc(resource.uploadedByName || "—")
+                    }
+                  </td>
+                </tr>
+                <tr>
+                  <td class="label-col">Contributor Role</td>
+                  <td class="value-col">${this.renderRoleBadge(resource.uploadedByRole, roleDisplay)}</td>
+                </tr>
+                <tr>
+                  <td class="label-col">College</td>
+                  <td class="value-col">
+                    ${
+                      resource.collegeId
+                        ? `<a href="#/college/${esc(resource.collegeId)}" class="inline-profile-link">${esc(resource.collegeName || resource.collegeId)}</a>`
+                        : esc(resource.collegeName || "—")
+                    }
+                  </td>
+                </tr>
+                <tr>
+                  <td class="label-col">Resource URL</td>
+                  <td class="value-col">${urlDisplayHtml}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="right-cards-col">
+            <div class="next-step-card">
+              <div class="card-label">Access Resource</div>
+              ${actionCardContent}
+            </div>
+          </div>
+        </div>
+
+        ${inlineSyllabusHtml}
+      </div>
+    `;
+  },
+
+  /**
    * SCREEN 1: Selection Screen (wireframe.pdf Page 4)
    * Centered card with College, Course, Branch, Semester, and Continue button.
    */
@@ -953,16 +1240,7 @@ const Components = {
     }
 
     const semesterInfo = getSemesterById(subject.semesterId);
-
-    const unitsHtml = subject.syllabus.units.map(unit => `
-      <div class="unit-block">
-        <h3 class="unit-title">Unit ${unit.unitNumber} – ${unit.title}</h3>
-        ${unit.description ? `<p class="unit-desc">${unit.description}</p>` : ''}
-        <ul class="unit-topics">
-          ${unit.topics.map(topic => `<li>${topic}</li>`).join('')}
-        </ul>
-      </div>
-    `).join('');
+    const unitsHtml = this.renderSyllabusUnitsHtml(subject.syllabus.units);
 
     return `
       <div>
