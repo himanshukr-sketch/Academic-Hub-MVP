@@ -119,10 +119,97 @@ const Components = {
   },
 
   /**
-   * SCREEN 2 (Phase 3): College Page (#/college/:collegeId)
-   * Displays the selected college details clearly while keeping directory/profiles for Phase 4.
+   * Renders a consistent role badge distinguishing Teacher/Faculty from Student/Senior.
    */
-  renderCollegePageScreen({ college = null, collegeId = "", isLoading = false, error = "" } = {}) {
+  renderRoleBadge(role, roleLabel) {
+    const isTeacher = role === "teacher";
+    const label = roleLabel || (isTeacher ? "Teacher / Faculty" : "Student / Senior");
+    const badgeClass = isTeacher ? "role-badge role-badge-teacher" : "role-badge role-badge-student";
+    return `<span class="${badgeClass}">${this.escapeHtml(label)}</span>`;
+  },
+
+  /**
+   * Filters and renders contributor cards for the College Page (#/college/:collegeId).
+   */
+  renderCollegeContributorsList({
+    contributors = [],
+    resourceCountsByUid = {},
+    activeRole = "all",
+    collegeName = ""
+  } = {}) {
+    const esc = (v) => this.escapeHtml(v);
+
+    const filtered = contributors
+      .filter((person) => activeRole === "all" || person.role === activeRole)
+      .sort((a, b) => {
+        if (activeRole === "all" && a.role !== b.role) {
+          return a.role === "teacher" ? -1 : 1;
+        }
+        return (a.name || "").localeCompare(b.name || "");
+      });
+
+    if (contributors.length === 0) {
+      return `
+        <div class="college-status-box">
+          No contributors are registered for this college yet.
+        </div>
+      `;
+    }
+
+    if (filtered.length === 0) {
+      const roleText = activeRole === "teacher" ? "Teacher / Faculty" : "Student / Senior";
+      return `
+        <div class="college-status-box">
+          No <strong>${esc(roleText)}</strong> profiles found for this college yet.
+        </div>
+      `;
+    }
+
+    return filtered
+      .map((person) => {
+        const uid = person.uid || person.id;
+        const count = resourceCountsByUid[uid] || 0;
+        const countText = count === 1 ? "1 shared resource" : `${count} shared resources`;
+        const personCollege = person.collegeName || collegeName || "College";
+        const isTeacher = person.role === "teacher";
+        const roleDisplay = isTeacher ? "Teacher / Faculty" : "Student / Senior";
+
+        return `
+          <div class="contributor-card">
+            <div class="contributor-main">
+              <div class="contributor-name-row">
+                <h3 class="contributor-name">${esc(person.name || "Unnamed Contributor")}</h3>
+                ${this.renderRoleBadge(person.role, roleDisplay)}
+              </div>
+              <div class="contributor-meta">
+                <span><strong>College:</strong> ${esc(personCollege)}</span>
+                ${person.academicId ? `<span><strong>ID:</strong> ${esc(person.academicId)}</span>` : ""}
+                <span>${esc(countText)}</span>
+              </div>
+            </div>
+            <a href="#/profile/${esc(uid)}" class="btn-view-profile">
+              View Profile <span>›</span>
+            </a>
+          </div>
+        `;
+      })
+      .join("");
+  },
+
+  /**
+   * SCREEN 2 (Phase 4): College Page (#/college/:collegeId)
+   * Displays the selected college, role filter tabs (All, Teacher / Faculty, Student / Senior),
+   * and contributor directory cards loaded from Firestore.
+   */
+  renderCollegePageScreen({
+    college = null,
+    collegeId = "",
+    contributors = [],
+    resourceCountsByUid = {},
+    activeRole = "all",
+    isLoading = false,
+    error = ""
+  } = {}) {
     const esc = (v) => this.escapeHtml(v);
 
     const headerNav = (crumbLabel) => `
@@ -142,7 +229,7 @@ const Components = {
       return `
         <div>
           ${headerNav("Loading...")}
-          <div class="college-status-box">Loading college details...</div>
+          <div class="college-status-box">Loading college directory from Firestore...</div>
         </div>
       `;
     }
@@ -171,39 +258,250 @@ const Components = {
       `;
     }
 
+    const totalCount = contributors.length;
+    const teacherCount = contributors.filter((c) => c.role === "teacher").length;
+    const studentCount = contributors.filter((c) => c.role === "student").length;
+
+    const tabs = [
+      { id: "all", label: `All (${totalCount})` },
+      { id: "teacher", label: `Teacher / Faculty (${teacherCount})` },
+      { id: "student", label: `Student / Senior (${studentCount})` }
+    ];
+
+    const tabsHtml = tabs
+      .map(
+        (tab) => `
+          <button
+            type="button"
+            class="filter-pill ${activeRole === tab.id ? "active" : ""}"
+            data-role-filter="${esc(tab.id)}"
+            aria-pressed="${activeRole === tab.id}"
+          >
+            ${esc(tab.label)}
+          </button>
+        `
+      )
+      .join("");
+
     return `
       <div>
         ${headerNav(college.name)}
 
         <h1 class="screen-title">${esc(college.name)}</h1>
-        <p class="screen-subtitle">${esc(college.location || "Campus")} · Public College Page</p>
+        <p class="screen-subtitle">${esc(college.location || "Campus")} · Contributors Directory</p>
 
-        <div class="info-card">
-          <div class="info-card-header">Selected College</div>
+        <div class="directory-toolbar">
+          <div class="filter-pills" role="group" aria-label="Filter contributors by role">
+            ${tabsHtml}
+          </div>
+        </div>
+
+        <div id="college-contributors-list" class="contributor-list">
+          ${this.renderCollegeContributorsList({
+            contributors,
+            resourceCountsByUid,
+            activeRole,
+            collegeName: college.name
+          })}
+        </div>
+      </div>
+    `;
+  },
+
+  /**
+   * Filters and renders academic resources contributed by a user on #/profile/:userId.
+   */
+  renderProfileResourcesList({ resources = [], activeType = "All" } = {}) {
+    const esc = (v) => this.escapeHtml(v);
+
+    const filtered = resources.filter(
+      (res) => activeType === "All" || (res.type || "Other") === activeType
+    );
+
+    if (resources.length === 0) {
+      return `
+        <div class="college-status-box">
+          No academic resources have been shared by this contributor yet.
+        </div>
+      `;
+    }
+
+    if (filtered.length === 0) {
+      return `
+        <div class="college-status-box">
+          No <strong>${esc(activeType)}</strong> resources found for this contributor.
+        </div>
+      `;
+    }
+
+    return filtered
+      .map((res) => {
+        const typeLabel = res.type || "Other";
+        const actionLink = res.legacySubjectId
+          ? `<a href="#/subject/${esc(res.legacySubjectId)}" class="btn-view-profile">Open Syllabus <span>›</span></a>`
+          : res.fileUrl
+            ? `<a href="${esc(res.fileUrl)}" target="_blank" rel="noopener noreferrer" class="btn-view-profile">Open File <span>↗</span></a>`
+            : "";
+
+        return `
+          <div class="contributor-card resource-card">
+            <div class="contributor-main">
+              <div class="contributor-name-row">
+                <span class="resource-type-tag">${esc(typeLabel)}</span>
+                <h3 class="contributor-name">${esc(res.title || "Untitled Resource")}</h3>
+              </div>
+              <div class="contributor-meta">
+                ${res.subject ? `<span><strong>Subject:</strong> ${esc(res.subject)}</span>` : ""}
+                ${res.semester ? `<span><strong>Semester:</strong> ${esc(res.semester)}</span>` : ""}
+              </div>
+              ${res.description ? `<p class="resource-desc">${esc(res.description)}</p>` : ""}
+            </div>
+            ${actionLink}
+          </div>
+        `;
+      })
+      .join("");
+  },
+
+  /**
+   * SCREEN 3 (Phase 4): Contributor Profile Page (#/profile/:userId)
+   * Displays Name, Role, College, Academic ID, and resources shared by that user.
+   */
+  renderProfileScreen({
+    profile = null,
+    userId = "",
+    resources = [],
+    activeType = "All",
+    isLoading = false,
+    error = ""
+  } = {}) {
+    const esc = (v) => this.escapeHtml(v);
+
+    const backHref = profile?.collegeId ? `#/college/${esc(profile.collegeId)}` : "#/";
+    const backLabel = profile?.collegeId ? "Back to College" : "Back to Colleges";
+
+    const headerNav = (crumbLabel) => `
+      <div class="nav-header">
+        <a href="${backHref}" class="btn-back">
+          <span>←</span> ${backLabel}
+        </a>
+        <nav class="breadcrumbs" aria-label="Breadcrumb">
+          <a href="#/">Home</a>
+          ${profile?.collegeId ? `<span class="separator">›</span><a href="#/college/${esc(profile.collegeId)}">${esc(profile.collegeName || "College")}</a>` : ""}
+          <span class="separator">›</span>
+          <span class="current">${esc(crumbLabel)}</span>
+        </nav>
+      </div>
+    `;
+
+    if (isLoading) {
+      return `
+        <div>
+          ${headerNav("Loading...")}
+          <div class="college-status-box">Loading contributor profile from Firestore...</div>
+        </div>
+      `;
+    }
+
+    if (error) {
+      return `
+        <div>
+          ${headerNav("Profile")}
+          <div class="college-status-box college-status-error">
+            <p>${esc(error)}</p>
+            <a href="#/" class="btn-secondary" style="width: auto; margin-top: 12px;">Back to Colleges</a>
+          </div>
+        </div>
+      `;
+    }
+
+    if (!profile) {
+      return `
+        <div>
+          ${headerNav("Not Found")}
+          <div class="college-status-box">
+            <p>Profile "<strong>${esc(userId)}</strong>" was not found.</p>
+            <a href="#/" class="btn-secondary" style="width: auto; margin-top: 12px;">Back to Colleges</a>
+          </div>
+        </div>
+      `;
+    }
+
+    const isTeacher = profile.role === "teacher";
+    const roleDisplay = isTeacher ? "Teacher / Faculty" : "Student / Senior";
+    const idLabel = isTeacher ? "Faculty ID" : "Student ID";
+
+    const resourceTypes = ["All", "Syllabus", "PYQ", "Notes", "Assignment", "Other"];
+    const typePillsHtml = resourceTypes
+      .map((typeName) => {
+        const count =
+          typeName === "All"
+            ? resources.length
+            : resources.filter((r) => (r.type || "Other") === typeName).length;
+        return `
+          <button
+            type="button"
+            class="filter-pill ${activeType === typeName ? "active" : ""}"
+            data-resource-type="${esc(typeName)}"
+            aria-pressed="${activeType === typeName}"
+          >
+            ${esc(typeName)} (${count})
+          </button>
+        `;
+      })
+      .join("");
+
+    return `
+      <div>
+        ${headerNav(profile.name || "Profile")}
+
+        <div class="info-card profile-header-card">
+          <div class="profile-header-top">
+            <div>
+              <div class="contributor-name-row">
+                <h1 class="screen-title" style="margin-bottom: 0;">${esc(profile.name || "Contributor")}</h1>
+                ${this.renderRoleBadge(profile.role, roleDisplay)}
+              </div>
+              <p class="profile-college-line">
+                ${profile.collegeId
+                  ? `<a href="#/college/${esc(profile.collegeId)}">${esc(profile.collegeName || profile.collegeId)}</a>`
+                  : esc(profile.collegeName || "College")}
+              </p>
+            </div>
+            <div class="profile-stat-pill">
+              <strong>${resources.length}</strong> ${resources.length === 1 ? "Resource" : "Resources"} Shared
+            </div>
+          </div>
+
           <table class="info-table">
             <tbody>
               <tr>
-                <td class="label-col">College Name</td>
-                <td class="value-col">${esc(college.name)}</td>
+                <td class="label-col">Role</td>
+                <td class="value-col">${esc(roleDisplay)}</td>
               </tr>
               <tr>
-                <td class="label-col">Campus / Location</td>
-                <td class="value-col">${esc(college.location || "—")}</td>
+                <td class="label-col">College</td>
+                <td class="value-col">${esc(profile.collegeName || "—")}</td>
               </tr>
               <tr>
-                <td class="label-col">College ID</td>
-                <td class="value-col"><code>${esc(college.id)}</code></td>
+                <td class="label-col">${esc(idLabel)}</td>
+                <td class="value-col">${esc(profile.academicId || "—")}</td>
               </tr>
             </tbody>
           </table>
         </div>
 
-        <div class="meaning-card college-phase-note">
-          <h3>Next in Phase 4</h3>
-          <p>
-            Teachers/Faculty and Students/Seniors associated with <strong>${esc(college.name)}</strong>
-            will be listed here so you can browse their profiles and shared academic resources.
-          </p>
+        <div class="profile-resources-section">
+          <h2 class="section-heading">Shared Academic Resources</h2>
+          <div class="directory-toolbar">
+            <div class="filter-pills" role="group" aria-label="Filter resources by type">
+              ${typePillsHtml}
+            </div>
+          </div>
+
+          <div id="profile-resources-list" class="contributor-list">
+            ${this.renderProfileResourcesList({ resources, activeType })}
+          </div>
         </div>
       </div>
     `;
