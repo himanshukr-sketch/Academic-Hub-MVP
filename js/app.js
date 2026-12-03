@@ -232,6 +232,46 @@ async function router() {
     return;
   }
 
+  // ROUTE: Resource Detail & Viewer (`#/resource/:resourceId`)
+  if (pathParts[0] === "resource" && pathParts[1]) {
+    const resourceId = decodeURIComponent(pathParts[1]);
+
+    appContainer.innerHTML = Components.renderResourceDetailScreen({
+      resourceId,
+      isLoading: true
+    });
+
+    let resource = null;
+    let error = "";
+
+    try {
+      const fetched = await AcademicHubDB.getResourceById(resourceId);
+      if (fetched && fetched.isPublic !== false) {
+        resource = fetched;
+      }
+    } catch (err) {
+      console.error("Failed to load resource details:", err);
+      error = "Could not load resource details from Firestore. Please try again.";
+    }
+
+    if (currentToken !== routeRenderToken) return;
+
+    const legacySubject = resource?.legacySubjectId
+      ? getSubjectById(resource.legacySubjectId)
+      : null;
+
+    appContainer.innerHTML = Components.renderResourceDetailScreen({
+      resource,
+      resourceId,
+      legacySubject,
+      error
+    });
+    if (resource && !error) {
+      bindResourceDetailEvents(legacySubject);
+    }
+    return;
+  }
+
   // ROUTE: Add / Publish Resource (`#/add-resource`)
   if (pathParts[0] === "add-resource") {
     if (authState.user && !authState.profile) {
@@ -526,6 +566,25 @@ function bindAddResourceEvents() {
       }
     }
   });
+}
+
+/**
+ * Event Bindings for Resource Detail & Viewer Screen (#/resource/:resourceId)
+ */
+function bindResourceDetailEvents(legacySubject) {
+  const btnDownload = document.getElementById("btn-resource-download-syllabus");
+  if (btnDownload && legacySubject) {
+    btnDownload.addEventListener("click", () => {
+      downloadSyllabusDocument(legacySubject);
+    });
+  }
+
+  const btnPrint = document.getElementById("btn-resource-print-syllabus");
+  if (btnPrint) {
+    btnPrint.addEventListener("click", () => {
+      window.print();
+    });
+  }
 }
 
 /**
