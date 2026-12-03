@@ -36,6 +36,16 @@ const authState = {
 
 let activeAuthTab = "login";
 
+// College Directory State (loaded from Firestore via js/db.js)
+const collegeDirectoryState = {
+  colleges: [],
+  loaded: false,
+  searchQuery: "",
+  error: ""
+};
+
+let routeRenderToken = 0;
+
 // Load saved preferences from localStorage if available
 function loadStateFromStorage() {
   try {
@@ -64,23 +74,89 @@ function saveStateToStorage() {
 }
 
 /**
+ * Loads colleges from Firestore once and caches them in memory for fast search.
+ */
+async function ensureCollegesLoaded(forceRefresh = false) {
+  if (collegeDirectoryState.loaded && !forceRefresh) {
+    return collegeDirectoryState.colleges;
+  }
+
+  try {
+    const colleges = await AcademicHubDB.getColleges();
+    collegeDirectoryState.colleges = colleges;
+    collegeDirectoryState.loaded = true;
+    collegeDirectoryState.error = "";
+    return colleges;
+  } catch (err) {
+    console.error("Failed to load colleges from Firestore:", err);
+    collegeDirectoryState.error = "Could not load colleges from Firestore. Please check your connection and try again.";
+    return [];
+  }
+}
+
+/**
  * Main Router function
  * Parses window.location.hash and renders the corresponding view
  */
-function router() {
+async function router() {
   const appContainer = document.getElementById("app");
   if (!appContainer) return;
 
+  const currentToken = ++routeRenderToken;
   const rawHash = window.location.hash || "#/";
   const hash = rawHash.replace(/^#/, "") || "/";
   const pathParts = hash.split("?")[0].split("/").filter(Boolean);
 
   window.scrollTo(0, 0);
 
-  // ROUTE 1: Home / Selection Screen (`#/` or empty)
+  // ROUTE 1: Home — Search & Select College (`#/` or empty)
   if (pathParts.length === 0 || pathParts[0] === "") {
-    appContainer.innerHTML = Components.renderSelectionScreen(state);
-    bindSelectionScreenEvents();
+    if (!collegeDirectoryState.loaded) {
+      appContainer.innerHTML = Components.renderCollegeSearchScreen({
+        searchQuery: collegeDirectoryState.searchQuery,
+        isLoading: true
+      });
+      await ensureCollegesLoaded();
+      if (currentToken !== routeRenderToken) return;
+    }
+
+    appContainer.innerHTML = Components.renderCollegeSearchScreen({
+      colleges: collegeDirectoryState.colleges,
+      searchQuery: collegeDirectoryState.searchQuery,
+      error: collegeDirectoryState.error
+    });
+    bindCollegeSearchEvents();
+    return;
+  }
+
+  // ROUTE: College Page (`#/college/:collegeId`)
+  if (pathParts[0] === "college" && pathParts[1]) {
+    const collegeId = decodeURIComponent(pathParts[1]);
+    state.collegeId = collegeId;
+    saveStateToStorage();
+
+    let college = collegeDirectoryState.colleges.find((c) => c.id === collegeId) || null;
+    let error = "";
+
+    if (!college) {
+      appContainer.innerHTML = Components.renderCollegePageScreen({
+        collegeId,
+        isLoading: true
+      });
+      try {
+        college = await AcademicHubDB.getCollegeById(collegeId);
+      } catch (err) {
+        console.error("Failed to load college details:", err);
+        error = "Could not load college details from Firestore. Please try again.";
+      }
+      if (currentToken !== routeRenderToken) return;
+    }
+
+    appContainer.innerHTML = Components.renderCollegePageScreen({
+      college,
+      collegeId,
+      error
+    });
     return;
   }
 
@@ -88,7 +164,10 @@ function router() {
   if (pathParts[0] === "auth") {
     appContainer.innerHTML = Components.renderAuthScreen(authState, {
       activeTab: activeAuthTab,
-      isConfigured: isFirebaseConfigured()
+      isConfigured: isFirebaseConfigured(),
+      colleges: collegeDirectoryState.colleges.length
+        ? collegeDirectoryState.colleges
+        : ACADEMIC_DATA.colleges
     });
     bindAuthScreenEvents();
     return;
@@ -128,6 +207,69 @@ function router() {
 
   // Fallback: Redirect to Selection Screen
   window.location.hash = "#/";
+}
+
+/**
+ * Event Bindings for Home Screen: College Search & Selection (#/)
+ */
+function bindCollegeSearchEvents() {
+  const searchInput = document.getElementById("college-search-input");
+  const clearBtn = document.getElementById("btn-clear-college-search");
+  const resultsList = document.getElementById("college-results-list");
+
+  const updateFilteredResults = () => {
+    if (!resultsList) return;
+    resultsList.innerHTML = Components.renderCollegeCardsList({
+      colleges: collegeDirectoryState.colleges,
+      searchQuery: collegeDirectoryState.searchQuery,
+      error: collegeDirectoryState.error
+    });
+
+    if (clearBtn) {
+      clearBtn.hidden = collegeDirectoryState.searchQuery.trim().length === 0;
+    }
+
+    const emptyClearBtn = document.getElementById("btn-empty-clear-search");
+    if (emptyClearBtn) {
+      emptyClearBtn.addEventListener("click", () => {
+        collegeDirectoryState.searchQuery = "";
+        if (searchInput) {
+          searchInput.value = "";
+          searchInput.focus();
+        }
+        updateFilteredResults();
+      });
+    }
+
+    const retryBtn = document.getElementById("btn-retry-colleges");
+    if (retryBtn) {
+      retryBtn.addEventListener("click", async () => {
+        resultsList.innerHTML = Components.renderCollegeCardsList({ isLoading: true });
+        await ensureCollegesLoaded(true);
+        updateFilteredResults();
+      });
+    }
+  };
+
+  if (searchInput) {
+    searchInput.addEventListener("input", (e) => {
+      collegeDirectoryState.searchQuery = e.target.value;
+      updateFilteredResults();
+    });
+  }
+
+  if (clearBtn) {
+    clearBtn.addEventListener("click", () => {
+      collegeDirectoryState.searchQuery = "";
+      if (searchInput) {
+        searchInput.value = "";
+        searchInput.focus();
+      }
+      updateFilteredResults();
+    });
+  }
+
+  updateFilteredResults();
 }
 
 /**
@@ -426,8 +568,11 @@ function bindAuthScreenEvents() {
       const password = document.getElementById("signup-password")?.value || "";
       const collegeSelect = document.getElementById("signup-college");
       const collegeId = collegeSelect?.value || "eng-main";
+      const collegeList = collegeDirectoryState.colleges.length
+        ? collegeDirectoryState.colleges
+        : ACADEMIC_DATA.colleges;
       const collegeName =
-        ACADEMIC_DATA.colleges.find((c) => c.id === collegeId)?.name || collegeId;
+        collegeList.find((c) => c.id === collegeId)?.name || collegeId;
       const role = document.getElementById("signup-role")?.value || "student";
       const academicId = document.getElementById("signup-academic-id")?.value || "";
       const submitBtn = document.getElementById("btn-signup-submit");

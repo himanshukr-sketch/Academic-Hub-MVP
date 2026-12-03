@@ -952,6 +952,120 @@ body {
   gap: 12px;
 }
 
+/* --- COLLEGE SEARCH & COLLEGE PAGE (PHASE 3) --- */
+.college-search-card {
+  max-width: 680px;
+}
+
+.college-search-field {
+  text-align: left;
+  margin-bottom: 20px;
+}
+
+.college-search-field label {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--primary-navy);
+  margin-bottom: 8px;
+}
+
+.college-search-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.college-search-input {
+  flex: 1;
+  width: 100%;
+  padding: 12px 14px;
+  font-size: 14px;
+  font-family: inherit;
+  border: 1px solid var(--border-mid);
+  border-radius: var(--radius-md);
+  background-color: #ffffff;
+  color: var(--text-primary);
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.college-search-input:focus {
+  border-color: var(--primary-blue);
+  box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.12);
+}
+
+.btn-clear-search {
+  padding: 11px 16px;
+  background: #ffffff;
+  color: var(--text-primary);
+  border: 1px solid var(--border-mid);
+  border-radius: var(--radius-md);
+  font-size: 13px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.btn-clear-search:hover {
+  border-color: var(--primary-blue);
+  color: var(--primary-blue);
+}
+
+.college-results-list {
+  text-align: left;
+}
+
+.college-card {
+  padding: 16px 20px;
+}
+
+.college-icon {
+  font-size: 20px;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-md);
+  background: var(--primary-blue-subtle);
+  border: 1px solid var(--primary-blue-border);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.college-card-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.college-location-tag {
+  font-size: 12px;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.college-status-box {
+  background: var(--bg-card-muted);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 24px 20px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.college-status-error {
+  background: #fef2f2;
+  border-color: #fecaca;
+  color: #991b1b;
+}
+
+.college-phase-note {
+  margin-top: 20px;
+}
+
 /* --- FOOTER --- */
 .site-footer {
   border-top: 1px solid var(--border-subtle);
