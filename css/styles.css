@@ -1247,6 +1247,33 @@ body {
   text-decoration: underline;
 }
 
+.profile-actions-col {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.btn-add-resource {
+  display: inline-flex;
+  align-items: center;
+  padding: 9px 16px;
+  background-color: var(--primary-blue);
+  color: #ffffff;
+  border: 1px solid var(--primary-blue);
+  border-radius: var(--radius-md);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color 0.15s ease, transform 0.15s ease;
+}
+
+.btn-add-resource:hover {
+  background-color: var(--primary-blue-hover);
+  border-color: var(--primary-blue-hover);
+  transform: translateY(-1px);
+}
+
 .profile-stat-pill {
   background: #ffffff;
   border: 1px solid var(--border-subtle);
@@ -1256,8 +1283,9 @@ body {
   color: var(--text-primary);
 }
 
-.profile-resources-section {
-  margin-top: 8px;
+.profile-resources-section,
+.college-resources-section {
+  margin-top: 28px;
 }
 
 .section-heading {
@@ -1265,6 +1293,16 @@ body {
   font-weight: 700;
   color: var(--primary-navy);
   margin-bottom: 14px;
+}
+
+.inline-profile-link {
+  color: var(--primary-blue);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.inline-profile-link:hover {
+  text-decoration: underline;
 }
 
 .resource-type-tag {
@@ -1284,6 +1322,50 @@ body {
   color: var(--text-muted);
   line-height: 1.45;
   margin-top: 2px;
+}
+
+/* --- ADD RESOURCE SCREEN (PHASE 5) --- */
+.add-resource-card {
+  max-width: 600px;
+}
+
+.add-resource-meta {
+  background: var(--bg-card-accent);
+  border: 1px solid var(--primary-blue-border);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+  font-size: 13px;
+  color: var(--primary-navy);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 18px;
+}
+
+.form-field textarea {
+  padding: 11px 14px;
+  font-size: 14px;
+  font-family: inherit;
+  border: 1px solid var(--border-mid);
+  border-radius: var(--radius-md);
+  background-color: #ffffff;
+  color: var(--text-primary);
+  outline: none;
+  resize: vertical;
+  min-height: 84px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.form-field textarea:focus {
+  border-color: var(--primary-blue);
+  box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.12);
+}
+
+.add-resource-actions {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 12px;
+  margin-top: 4px;
 }
 
 /* --- FOOTER --- */
@@ -1327,7 +1409,8 @@ body {
     gap: 10px;
   }
 
-  .auth-logged-in-actions {
+  .auth-logged-in-actions,
+  .add-resource-actions {
     grid-template-columns: 1fr;
   }
 
