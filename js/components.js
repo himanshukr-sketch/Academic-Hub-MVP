@@ -8,6 +8,208 @@
 const Components = {
 
   /**
+   * Filters colleges by name or campus location (case-insensitive) and renders
+   * the list container markup for the Home screen (#/).
+   */
+  renderCollegeCardsList({ colleges = [], searchQuery = "", isLoading = false, error = "" } = {}) {
+    const esc = (v) => this.escapeHtml(v);
+
+    if (isLoading) {
+      return `<div class="college-status-box">Loading colleges from Firestore...</div>`;
+    }
+
+    if (error) {
+      return `
+        <div class="college-status-box college-status-error">
+          <p>${esc(error)}</p>
+          <button type="button" class="btn-secondary" id="btn-retry-colleges" style="width: auto; margin-top: 12px;">
+            Try Again
+          </button>
+        </div>
+      `;
+    }
+
+    const queryText = searchQuery.trim().toLowerCase();
+    const filtered = colleges.filter((college) => {
+      if (!queryText) return true;
+      const nameMatch = (college.name || "").toLowerCase().includes(queryText);
+      const locationMatch = (college.location || "").toLowerCase().includes(queryText);
+      return nameMatch || locationMatch;
+    });
+
+    if (colleges.length === 0) {
+      return `
+        <div class="college-status-box">
+          No colleges found in Firestore yet. Run the Phase 2 seed if needed.
+        </div>
+      `;
+    }
+
+    if (filtered.length === 0) {
+      return `
+        <div class="college-status-box">
+          <p>No colleges match "<strong>${esc(searchQuery.trim())}</strong>".</p>
+          <button type="button" class="btn-secondary" id="btn-empty-clear-search" style="width: auto; margin-top: 12px;">
+            Clear Search
+          </button>
+        </div>
+      `;
+    }
+
+    return filtered
+      .map(
+        (college) => `
+          <a href="#/college/${esc(college.id)}" class="subject-card college-card" data-college-id="${esc(college.id)}">
+            <div class="subject-card-left">
+              <span class="college-icon" aria-hidden="true">🏫</span>
+              <div class="college-card-text">
+                <span class="subject-name">${esc(college.name)}</span>
+                ${college.location ? `<span class="college-location-tag">${esc(college.location)}</span>` : ""}
+              </div>
+            </div>
+            <span class="subject-chevron">›</span>
+          </a>
+        `
+      )
+      .join("");
+  },
+
+  /**
+   * SCREEN 1 (Phase 3): Home — Search & Select College (#/)
+   */
+  renderCollegeSearchScreen({ colleges = [], searchQuery = "", isLoading = false, error = "" } = {}) {
+    const esc = (v) => this.escapeHtml(v);
+    const hasQuery = searchQuery.trim().length > 0;
+
+    return `
+      <section class="selection-container">
+        <div class="selection-card college-search-card">
+          <h1>Academic Hub</h1>
+          <p class="subtitle">Search and select your college to explore academic resources.</p>
+          <hr />
+
+          <div class="college-search-field">
+            <label for="college-search-input">Find your college</label>
+            <div class="college-search-bar">
+              <input
+                type="search"
+                id="college-search-input"
+                class="college-search-input"
+                placeholder="Search by college name or campus..."
+                value="${esc(searchQuery)}"
+                autocomplete="off"
+              />
+              <button
+                type="button"
+                id="btn-clear-college-search"
+                class="btn-clear-search"
+                ${hasQuery ? "" : "hidden"}
+              >
+                Clear
+              </button>
+            </div>
+          </div>
+
+          <div id="college-results-list" class="subject-list college-results-list">
+            ${this.renderCollegeCardsList({ colleges, searchQuery, isLoading, error })}
+          </div>
+        </div>
+      </section>
+    `;
+  },
+
+  /**
+   * SCREEN 2 (Phase 3): College Page (#/college/:collegeId)
+   * Displays the selected college details clearly while keeping directory/profiles for Phase 4.
+   */
+  renderCollegePageScreen({ college = null, collegeId = "", isLoading = false, error = "" } = {}) {
+    const esc = (v) => this.escapeHtml(v);
+
+    const headerNav = (crumbLabel) => `
+      <div class="nav-header">
+        <a href="#/" class="btn-back">
+          <span>←</span> Back to Colleges
+        </a>
+        <nav class="breadcrumbs" aria-label="Breadcrumb">
+          <a href="#/">Home</a>
+          <span class="separator">›</span>
+          <span class="current">${esc(crumbLabel)}</span>
+        </nav>
+      </div>
+    `;
+
+    if (isLoading) {
+      return `
+        <div>
+          ${headerNav("Loading...")}
+          <div class="college-status-box">Loading college details...</div>
+        </div>
+      `;
+    }
+
+    if (error) {
+      return `
+        <div>
+          ${headerNav("College")}
+          <div class="college-status-box college-status-error">
+            <p>${esc(error)}</p>
+            <a href="#/" class="btn-secondary" style="width: auto; margin-top: 12px;">Back to Colleges</a>
+          </div>
+        </div>
+      `;
+    }
+
+    if (!college) {
+      return `
+        <div>
+          ${headerNav("Not Found")}
+          <div class="college-status-box">
+            <p>College "<strong>${esc(collegeId)}</strong>" was not found.</p>
+            <a href="#/" class="btn-secondary" style="width: auto; margin-top: 12px;">Back to Colleges</a>
+          </div>
+        </div>
+      `;
+    }
+
+    return `
+      <div>
+        ${headerNav(college.name)}
+
+        <h1 class="screen-title">${esc(college.name)}</h1>
+        <p class="screen-subtitle">${esc(college.location || "Campus")} · Public College Page</p>
+
+        <div class="info-card">
+          <div class="info-card-header">Selected College</div>
+          <table class="info-table">
+            <tbody>
+              <tr>
+                <td class="label-col">College Name</td>
+                <td class="value-col">${esc(college.name)}</td>
+              </tr>
+              <tr>
+                <td class="label-col">Campus / Location</td>
+                <td class="value-col">${esc(college.location || "—")}</td>
+              </tr>
+              <tr>
+                <td class="label-col">College ID</td>
+                <td class="value-col"><code>${esc(college.id)}</code></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="meaning-card college-phase-note">
+          <h3>Next in Phase 4</h3>
+          <p>
+            Teachers/Faculty and Students/Seniors associated with <strong>${esc(college.name)}</strong>
+            will be listed here so you can browse their profiles and shared academic resources.
+          </p>
+        </div>
+      </div>
+    `;
+  },
+
+  /**
    * SCREEN 1: Selection Screen (wireframe.pdf Page 4)
    * Centered card with College, Course, Branch, Semester, and Continue button.
    */
@@ -348,7 +550,7 @@ const Components = {
    * and dynamic Student ID / Faculty ID collection for test MVP accounts.
    */
   renderAuthScreen(authState, options = {}) {
-    const { activeTab = "login", isConfigured = true } = options;
+    const { activeTab = "login", isConfigured = true, colleges = ACADEMIC_DATA.colleges } = options;
     const esc = (v) => this.escapeHtml(v);
 
     const configNoticeHtml = !isConfigured
@@ -424,7 +626,7 @@ const Components = {
       `;
     }
 
-    const collegesOptions = ACADEMIC_DATA.colleges
+    const collegesOptions = (colleges && colleges.length ? colleges : ACADEMIC_DATA.colleges)
       .map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`)
       .join("");
 
