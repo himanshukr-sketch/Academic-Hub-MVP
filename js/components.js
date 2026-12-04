@@ -103,6 +103,7 @@ const Components = {
                 type="button"
                 id="btn-clear-college-search"
                 class="btn-clear-search"
+                aria-label="Clear college search"
                 ${hasQuery ? "" : "hidden"}
               >
                 Clear
@@ -328,6 +329,7 @@ const Components = {
         <p class="screen-subtitle">${esc(college.location || "Campus")} · Contributors Directory</p>
 
         <div class="directory-toolbar">
+          <h2 class="section-heading">Contributors (${totalCount})</h2>
           <div class="filter-pills" role="group" aria-label="Filter contributors by role">
             ${tabsHtml}
           </div>
@@ -644,19 +646,19 @@ const Components = {
           <table class="info-table">
             <tbody>
               <tr>
-                <td class="label-col">Role</td>
+                <th scope="row" class="label-col">Role</th>
                 <td class="value-col">${esc(roleDisplay)}</td>
               </tr>
               <tr>
-                <td class="label-col">College</td>
+                <th scope="row" class="label-col">College</th>
                 <td class="value-col">${esc(profile.collegeName || "—")}</td>
               </tr>
               <tr>
-                <td class="label-col">${esc(idLabel)}</td>
+                <th scope="row" class="label-col">${esc(idLabel)}</th>
                 <td class="value-col">${esc(profile.academicId || "—")}</td>
               </tr>
               <tr>
-                <td class="label-col">Verification Status</td>
+                <th scope="row" class="label-col">Verification Status</th>
                 <td class="value-col">${this.renderVerificationStatusBadge(profile.verificationStatus)}</td>
               </tr>
             </tbody>
@@ -839,7 +841,7 @@ const Components = {
                     <span class="selected-file-name" id="selected-file-name"></span>
                     <span class="selected-file-size" id="selected-file-size"></span>
                   </div>
-                  <button type="button" class="btn-clear-file" id="btn-clear-selected-file">Remove</button>
+                  <button type="button" class="btn-clear-file" id="btn-clear-selected-file" aria-label="Remove selected file">Remove</button>
                 </div>
               </div>
 
@@ -1150,7 +1152,7 @@ const Components = {
                 href="${esc(resource.fileUrl)}"
                 target="_blank"
                 rel="noopener noreferrer"
-                class="inline-profile-link"
+                class="inline-profile-link preview-open-link"
               >
                 Open in New Tab ↗
               </a>
@@ -1180,7 +1182,7 @@ const Components = {
                 href="${esc(resource.fileUrl)}"
                 target="_blank"
                 rel="noopener noreferrer"
-                class="inline-profile-link"
+                class="inline-profile-link preview-open-link"
               >
                 Open Full Size ↗
               </a>
@@ -1260,23 +1262,23 @@ const Components = {
             <table class="info-table">
               <tbody>
                 <tr>
-                  <td class="label-col">Title</td>
+                  <th scope="row" class="label-col">Title</th>
                   <td class="value-col">${esc(resource.title || "—")}</td>
                 </tr>
                 <tr>
-                  <td class="label-col">Resource Type</td>
+                  <th scope="row" class="label-col">Resource Type</th>
                   <td class="value-col">${esc(resource.type || "Other")}</td>
                 </tr>
                 <tr>
-                  <td class="label-col">Subject</td>
+                  <th scope="row" class="label-col">Subject</th>
                   <td class="value-col">${esc(resource.subject || "—")}</td>
                 </tr>
                 <tr>
-                  <td class="label-col">Description</td>
+                  <th scope="row" class="label-col">Description</th>
                   <td class="value-col">${esc(resource.description || "No description provided.")}</td>
                 </tr>
                 <tr>
-                  <td class="label-col">Contributor Name</td>
+                  <th scope="row" class="label-col">Contributor Name</th>
                   <td class="value-col">
                     ${
                       resource.uploadedByUid
@@ -1286,11 +1288,11 @@ const Components = {
                   </td>
                 </tr>
                 <tr>
-                  <td class="label-col">Contributor Role</td>
+                  <th scope="row" class="label-col">Contributor Role</th>
                   <td class="value-col">${this.renderRoleBadge(resource.uploadedByRole, roleDisplay)}</td>
                 </tr>
                 <tr>
-                  <td class="label-col">College</td>
+                  <th scope="row" class="label-col">College</th>
                   <td class="value-col">
                     ${
                       resource.collegeId
@@ -1301,16 +1303,16 @@ const Components = {
                 </tr>
                 ${
                   resource.fileName
-                    ? `<tr><td class="label-col">File Name</td><td class="value-col">${esc(resource.fileName)}</td></tr>`
+                    ? `<tr><th scope="row" class="label-col">File Name</th><td class="value-col">${esc(resource.fileName)}</td></tr>`
                     : ""
                 }
                 ${
                   formattedFileSize
-                    ? `<tr><td class="label-col">File Size</td><td class="value-col">${esc(formattedFileSize)}</td></tr>`
+                    ? `<tr><th scope="row" class="label-col">File Size</th><td class="value-col">${esc(formattedFileSize)}</td></tr>`
                     : ""
                 }
                 <tr>
-                  <td class="label-col">Resource URL</td>
+                  <th scope="row" class="label-col">Resource URL</th>
                   <td class="value-col">${urlDisplayHtml}</td>
                 </tr>
               </tbody>
@@ -1516,23 +1518,23 @@ const Components = {
             <table class="info-table">
               <tbody>
                 <tr>
-                  <td class="label-col">Document</td>
+                  <th scope="row" class="label-col">Document</th>
                   <td class="value-col">${subject.documentName}</td>
                 </tr>
                 <tr>
-                  <td class="label-col">Verified by</td>
+                  <th scope="row" class="label-col">Verified by</th>
                   <td class="value-col">${subject.verification.verifiedBy} (${subject.verification.facultyDepartment})</td>
                 </tr>
                 <tr>
-                  <td class="label-col">Academic Year</td>
+                  <th scope="row" class="label-col">Academic Year</th>
                   <td class="value-col">${subject.verification.academicYear}</td>
                 </tr>
                 <tr>
-                  <td class="label-col">Last Updated</td>
+                  <th scope="row" class="label-col">Last Updated</th>
                   <td class="value-col">${subject.verification.lastUpdated}</td>
                 </tr>
                 <tr>
-                  <td class="label-col">Version</td>
+                  <th scope="row" class="label-col">Version</th>
                   <td class="value-col">${subject.verification.version}</td>
                 </tr>
               </tbody>
@@ -1560,7 +1562,7 @@ const Components = {
 
             <!-- What does this status mean? Card -->
             <div class="meaning-card">
-              <h3>What does this status mean?</h3>
+              <h2>What does this status mean?</h2>
               <p><strong>Faculty Verified:</strong> ${subject.statusExplanation.facultyVerified}</p>
               <p><strong>Current Version:</strong> ${subject.statusExplanation.currentVersion}</p>
             </div>
@@ -1615,7 +1617,7 @@ const Components = {
           </div>
 
           <div class="viewer-actions">
-            <button type="button" class="btn-secondary" id="btn-print-doc" style="width: auto; padding: 6px 14px; font-size: 13px;">
+            <button type="button" class="btn-secondary btn-viewer-action" id="btn-print-doc">
               <span>🖨</span> Print / Save PDF
             </button>
           </div>
@@ -1719,27 +1721,27 @@ const Components = {
                 <table class="info-table">
                   <tbody>
                     <tr>
-                      <td class="label-col">Name</td>
+                      <th scope="row" class="label-col">Name</th>
                       <td class="value-col">${esc(profile?.name || "Not saved yet")}</td>
                     </tr>
                     <tr>
-                      <td class="label-col">Email</td>
+                      <th scope="row" class="label-col">Email</th>
                       <td class="value-col">${esc(profile?.email || authState.user.email || "—")}</td>
                     </tr>
                     <tr>
-                      <td class="label-col">College</td>
+                      <th scope="row" class="label-col">College</th>
                       <td class="value-col">${esc(profile?.collegeName || "—")}</td>
                     </tr>
                     <tr>
-                      <td class="label-col">Role</td>
+                      <th scope="row" class="label-col">Role</th>
                       <td class="value-col">${profile ? esc(roleLabel) : "—"}</td>
                     </tr>
                     <tr>
-                      <td class="label-col">${esc(idLabel)}</td>
+                      <th scope="row" class="label-col">${esc(idLabel)}</th>
                       <td class="value-col">${esc(profile?.academicId || "—")}</td>
                     </tr>
                     <tr>
-                      <td class="label-col">Verification Status</td>
+                      <th scope="row" class="label-col">Verification Status</th>
                       <td class="value-col">${this.renderVerificationStatusBadge(profile?.verificationStatus)}</td>
                     </tr>
                   </tbody>
