@@ -175,6 +175,15 @@ export async function createResource(resourceData) {
     createdAt: serverTimestamp()
   };
 
+  if (typeof resourceData.fileSize === "number" && resourceData.fileSize > 0) {
+    payload.fileSize = resourceData.fileSize;
+  }
+  if (resourceData.cloudinaryPublicId) {
+    payload.cloudinaryPublicId = String(resourceData.cloudinaryPublicId);
+  }
+  if (resourceData.cloudinaryResourceType) {
+    payload.cloudinaryResourceType = String(resourceData.cloudinaryResourceType);
+  }
   if (Array.isArray(resourceData.syllabusUnits)) {
     payload.syllabusUnits = resourceData.syllabusUnits;
   }

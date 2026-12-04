@@ -682,10 +682,15 @@ const Components = {
   },
 
   /**
-   * SCREEN 4 (Phase 5): Add / Publish Resource Screen (#/add-resource)
-   * Protected for signed-in users. Publishes URL-based resource metadata to Firestore.
+   * SCREEN 4 (Stage 2A): Add / Publish Resource Screen (#/add-resource)
+   * Protected for signed-in users. Uploads PDF/JPG/PNG to Cloudinary (unsigned preset)
+   * and saves resource metadata to Firestore.
    */
-  renderAddResourceScreen({ authState = {}, isAuthLoading = false } = {}) {
+  renderAddResourceScreen({
+    authState = {},
+    isAuthLoading = false,
+    isCloudinaryConfigured = true
+  } = {}) {
     const esc = (v) => this.escapeHtml(v);
     const user = authState?.user || null;
     const profile = authState?.profile || null;
@@ -740,6 +745,15 @@ const Components = {
     const roleDisplay = profile?.role === "teacher" ? "Teacher / Faculty" : "Student / Senior";
     const collegeName = profile?.collegeName || "College not set";
 
+    const cloudinaryNoticeHtml = !isCloudinaryConfigured
+      ? `
+        <div class="auth-notice-box" role="status">
+          <strong>Cloudinary Setup Needed:</strong> Add your public <code>cloudName</code> and
+          unsigned <code>uploadPreset</code> in <code>js/cloudinary.js</code> before uploading files.
+        </div>
+      `
+      : "";
+
     return `
       <div>
         ${headerNav}
@@ -747,12 +761,14 @@ const Components = {
         <section class="auth-container">
           <div class="auth-card add-resource-card">
             <h1>Add Academic Resource</h1>
-            <p class="subtitle">Share a public Syllabus, PYQ, Notes, Assignment, or useful academic link.</p>
+            <p class="subtitle">Upload a public Syllabus, PYQ, Notes, Assignment, or study document (PDF or image).</p>
 
             <div class="add-resource-meta">
               <div><strong>Publishing as:</strong> ${esc(contributorName)} (${esc(roleDisplay)})</div>
               <div><strong>College:</strong> ${esc(collegeName)}</div>
             </div>
+
+            ${cloudinaryNoticeHtml}
 
             <div id="add-resource-alert" class="auth-alert" hidden aria-live="polite"></div>
 
@@ -803,19 +819,43 @@ const Components = {
               </div>
 
               <div class="form-field">
-                <label for="resource-url">Resource URL / Document Link *</label>
-                <input
-                  type="url"
-                  id="resource-url"
-                  name="fileUrl"
-                  placeholder="https://drive.google.com/... or http://..."
-                  required
-                />
+                <label for="resource-file">Upload Resource File *</label>
+                <div class="file-picker-box">
+                  <input
+                    type="file"
+                    id="resource-file"
+                    name="resourceFile"
+                    accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+                    required
+                  />
+                  <p class="file-picker-hint">
+                    Supported formats: <strong>PDF, JPG, JPEG, PNG</strong> · Max file size: <strong>10 MB</strong>.
+                    Uploaded files are publicly readable academic resources.
+                  </p>
+                </div>
+
+                <div id="selected-file-info" class="selected-file-card" hidden>
+                  <div class="selected-file-meta">
+                    <span class="selected-file-name" id="selected-file-name"></span>
+                    <span class="selected-file-size" id="selected-file-size"></span>
+                  </div>
+                  <button type="button" class="btn-clear-file" id="btn-clear-selected-file">Remove</button>
+                </div>
+              </div>
+
+              <div id="upload-progress-container" class="upload-progress-wrap" hidden>
+                <div class="upload-progress-header">
+                  <span id="upload-progress-label">Uploading file to Cloudinary...</span>
+                  <span id="upload-progress-percent">0%</span>
+                </div>
+                <div class="upload-progress-track">
+                  <div class="upload-progress-fill" id="upload-progress-bar" style="width: 0%;"></div>
+                </div>
               </div>
 
               <div class="add-resource-actions">
-                <button type="submit" class="btn-primary" id="btn-publish-resource">Publish Resource</button>
-                <a href="#/profile/${esc(user.uid)}" class="btn-secondary">Cancel</a>
+                <button type="submit" class="btn-primary" id="btn-publish-resource">Upload & Publish Resource</button>
+                <a href="#/profile/${esc(user.uid)}" class="btn-secondary" id="btn-cancel-resource">Cancel</a>
               </div>
             </form>
           </div>
@@ -845,9 +885,65 @@ const Components = {
   },
 
   /**
-   * SCREEN 5 (Phase 6): Resource Detail & Viewer Screen (#/resource/:resourceId)
-   * Displays resource metadata, contributor info, safe external open action,
-   * graceful missing/invalid URL handling, and inline unit-wise view for seeded syllabi.
+   * Detects whether a validated http(s) resource URL is a PDF, an image, or a general external link.
+   */
+  getResourceMediaType(resource) {
+    const fileType = String(resource?.fileType || "").toLowerCase();
+    if (fileType === "application/pdf") return "pdf";
+    if (fileType === "image/jpeg" || fileType === "image/jpg" || fileType === "image/png") {
+      return "image";
+    }
+
+    try {
+      const parsed = new URL(String(resource?.fileUrl || "").trim());
+      const pathname = parsed.pathname.toLowerCase();
+      if (pathname.endsWith(".pdf")) return "pdf";
+      if (pathname.endsWith(".jpg") || pathname.endsWith(".jpeg") || pathname.endsWith(".png")) {
+        return "image";
+      }
+    } catch {
+      return "external";
+    }
+
+    return "external";
+  },
+
+  /**
+   * Builds a safe download URL (adding Cloudinary fl_attachment when applicable).
+   */
+  getResourceDownloadUrl(fileUrl) {
+    try {
+      const parsed = new URL(String(fileUrl || "").trim());
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return "";
+      if (
+        parsed.hostname === "res.cloudinary.com" &&
+        parsed.pathname.includes("/upload/") &&
+        !parsed.pathname.includes("/upload/fl_attachment")
+      ) {
+        parsed.pathname = parsed.pathname.replace("/upload/", "/upload/fl_attachment/");
+        return parsed.toString();
+      }
+      return parsed.toString();
+    } catch {
+      return "";
+    }
+  },
+
+  /**
+   * Formats byte counts into a readable size string for Resource Details.
+   */
+  formatResourceFileSize(bytes) {
+    const num = Number(bytes || 0);
+    if (!num || num <= 0) return "";
+    if (num < 1024) return `${num} B`;
+    if (num < 1024 * 1024) return `${(num / 1024).toFixed(1)} KB`;
+    return `${(num / (1024 * 1024)).toFixed(2)} MB`;
+  },
+
+  /**
+   * SCREEN 5 (Stage 2B): Resource Detail & Viewer Screen (#/resource/:resourceId)
+   * Supports inline PDF previews (with mobile fallback), JPG/PNG image previews,
+   * Open/Download actions, legacy external URLs, and all 9 seeded syllabi.
    */
   renderResourceDetailScreen({
     resource = null,
@@ -934,6 +1030,8 @@ const Components = {
       : `Shared by Student / Senior · ${resource.uploadedByName || "Student/Senior"}`;
 
     const hasSafeExternalUrl = Boolean(resource.fileUrl && this.isValidHttpUrl(resource.fileUrl));
+    const mediaType = hasSafeExternalUrl ? this.getResourceMediaType(resource) : null;
+    const downloadUrl = hasSafeExternalUrl ? this.getResourceDownloadUrl(resource.fileUrl) : "";
     const units =
       Array.isArray(resource.syllabusUnits) && resource.syllabusUnits.length > 0
         ? resource.syllabusUnits
@@ -950,7 +1048,57 @@ const Components = {
     }
 
     let actionCardContent = "";
-    if (hasSafeExternalUrl) {
+    if (hasSafeExternalUrl && mediaType === "pdf") {
+      actionCardContent = `
+        <p class="card-text">View the PDF preview below, open it in a new browser tab, or download a copy.</p>
+        <div class="action-buttons-group">
+          <a
+            href="${esc(resource.fileUrl)}"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="btn-primary"
+            id="btn-open-pdf"
+          >
+            Open PDF <span>↗</span>
+          </a>
+          <a
+            href="${esc(downloadUrl || resource.fileUrl)}"
+            download="${esc(resource.fileName || "academic-resource.pdf")}"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="btn-secondary"
+            id="btn-download-pdf"
+          >
+            <span>↓</span> Download PDF
+          </a>
+        </div>
+      `;
+    } else if (hasSafeExternalUrl && mediaType === "image") {
+      actionCardContent = `
+        <p class="card-text">View the uploaded image preview below, open full size, or download a copy.</p>
+        <div class="action-buttons-group">
+          <a
+            href="${esc(resource.fileUrl)}"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="btn-primary"
+            id="btn-open-image"
+          >
+            Open Image <span>↗</span>
+          </a>
+          <a
+            href="${esc(downloadUrl || resource.fileUrl)}"
+            download="${esc(resource.fileName || "academic-resource-image")}"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="btn-secondary"
+            id="btn-download-image"
+          >
+            <span>↓</span> Download Image
+          </a>
+        </div>
+      `;
+    } else if (hasSafeExternalUrl) {
       actionCardContent = `
         <p class="card-text">Open the published document or resource link safely in a new browser tab.</p>
         <div class="action-buttons-group">
@@ -990,6 +1138,72 @@ const Components = {
         </div>
       `;
     }
+
+    let mediaPreviewHtml = "";
+    if (hasSafeExternalUrl && mediaType === "pdf") {
+      mediaPreviewHtml = `
+        <div class="resource-preview-section" id="resource-pdf-preview-section">
+          <div class="resource-preview-card">
+            <div class="resource-preview-header">
+              <h2 class="section-heading" style="margin-bottom: 0;">PDF Document Preview</h2>
+              <a
+                href="${esc(resource.fileUrl)}"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="inline-profile-link"
+              >
+                Open in New Tab ↗
+              </a>
+            </div>
+            <iframe
+              src="${esc(resource.fileUrl)}"
+              title="${esc(resource.title || "PDF Document Preview")}"
+              class="resource-pdf-frame"
+              id="resource-pdf-frame"
+              loading="lazy"
+            ></iframe>
+            <div class="pdf-fallback-note" id="pdf-mobile-fallback">
+              <strong>Mobile or blank preview?</strong> Some mobile browsers or third-party PDF settings block embedded PDFs.
+              Use <a href="${esc(resource.fileUrl)}" target="_blank" rel="noopener noreferrer" class="inline-profile-link">Open PDF ↗</a>
+              or <a href="${esc(downloadUrl || resource.fileUrl)}" download="${esc(resource.fileName || "academic-resource.pdf")}" target="_blank" rel="noopener noreferrer" class="inline-profile-link">Download PDF</a> directly.
+            </div>
+          </div>
+        </div>
+      `;
+    } else if (hasSafeExternalUrl && mediaType === "image") {
+      mediaPreviewHtml = `
+        <div class="resource-preview-section" id="resource-image-preview-section">
+          <div class="resource-preview-card">
+            <div class="resource-preview-header">
+              <h2 class="section-heading" style="margin-bottom: 0;">Image Preview</h2>
+              <a
+                href="${esc(resource.fileUrl)}"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="inline-profile-link"
+              >
+                Open Full Size ↗
+              </a>
+            </div>
+            <div class="resource-image-frame">
+              <img
+                src="${esc(resource.fileUrl)}"
+                alt="${esc(resource.title || "Academic resource image preview")}"
+                class="resource-image-preview"
+                id="resource-image-preview"
+                loading="lazy"
+              />
+            </div>
+            <div class="resource-unavailable-box" id="resource-media-error" hidden>
+              <strong>Preview unavailable:</strong> The image could not be loaded inline.
+              Try <a href="${esc(resource.fileUrl)}" target="_blank" rel="noopener noreferrer" class="inline-profile-link">Open Image ↗</a> instead.
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    const formattedFileSize = this.formatResourceFileSize(resource.fileSize);
 
     const inlineSyllabusHtml =
       units.length > 0
@@ -1085,6 +1299,16 @@ const Components = {
                     }
                   </td>
                 </tr>
+                ${
+                  resource.fileName
+                    ? `<tr><td class="label-col">File Name</td><td class="value-col">${esc(resource.fileName)}</td></tr>`
+                    : ""
+                }
+                ${
+                  formattedFileSize
+                    ? `<tr><td class="label-col">File Size</td><td class="value-col">${esc(formattedFileSize)}</td></tr>`
+                    : ""
+                }
                 <tr>
                   <td class="label-col">Resource URL</td>
                   <td class="value-col">${urlDisplayHtml}</td>
@@ -1101,6 +1325,7 @@ const Components = {
           </div>
         </div>
 
+        ${mediaPreviewHtml}
         ${inlineSyllabusHtml}
       </div>
     `;
