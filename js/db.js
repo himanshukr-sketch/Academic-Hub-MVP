@@ -110,7 +110,8 @@ export async function getUsersByCollege(collegeId) {
 // ============================================================================
 
 /**
- * Fetches all publicly visible resources (`isPublic == true`).
+ * Fetches all publicly visible resources (`isPublic == true`) using a single-field
+ * query compatible with Firestore public-read security rules (no composite index needed).
  */
 export async function getResources() {
   ensureConfigured();
@@ -131,27 +132,21 @@ export async function getResourceById(resourceId) {
 }
 
 /**
- * Fetches all resources linked to a specific college (`collegeId == collegeId`).
+ * Fetches all public resources linked to a specific college (`collegeId`).
  */
 export async function getResourcesByCollege(collegeId) {
-  ensureConfigured();
   if (!collegeId) return [];
-
-  const q = query(collection(db, "resources"), where("collegeId", "==", collegeId));
-  const snapshot = await getDocs(q);
-  return sortByNewest(mapSnapshotToList(snapshot));
+  const publicResources = await getResources();
+  return publicResources.filter((res) => res.collegeId === collegeId);
 }
 
 /**
- * Fetches all resources uploaded/shared by a specific user (`uploadedByUid == uid`).
+ * Fetches all public resources uploaded/shared by a specific user (`uploadedByUid`).
  */
 export async function getResourcesByUser(uid) {
-  ensureConfigured();
   if (!uid) return [];
-
-  const q = query(collection(db, "resources"), where("uploadedByUid", "==", uid));
-  const snapshot = await getDocs(q);
-  return sortByNewest(mapSnapshotToList(snapshot));
+  const publicResources = await getResources();
+  return publicResources.filter((res) => res.uploadedByUid === uid);
 }
 
 /**
