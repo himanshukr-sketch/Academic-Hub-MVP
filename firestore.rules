@@ -1,0 +1,98 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isValidRole(role) {
+      return role in ['student', 'teacher'];
+    }
+
+    function hasValidAcademicId(data) {
+      return data.academicId is string && data.academicId.size() > 0;
+    }
+
+    function hasNoPrivateIdProofFields(data) {
+      return !('idProofUrl' in data)
+        && !('idProofPath' in data)
+        && !('idProofStoragePath' in data);
+    }
+
+    function hasValidInitialVerificationStatus(data) {
+      return !('verificationStatus' in data)
+        || data.verificationStatus == 'unverified';
+    }
+
+    function keepsVerificationStatusUnchanged() {
+      return ('verificationStatus' in resource.data)
+        ? (request.resource.data.verificationStatus == resource.data.verificationStatus)
+        : (!('verificationStatus' in request.resource.data) || request.resource.data.verificationStatus == 'unverified');
+    }
+
+    function isValidResourceType(type) {
+      return type in ['Syllabus', 'PYQ', 'Notes', 'Assignment', 'Other'];
+    }
+
+    function isValidResourcePayload(data) {
+      return isValidResourceType(data.type)
+        && data.title is string
+        && data.title.size() > 0
+        && data.subject is string
+        && data.subject.size() > 0
+        && data.isPublic is bool;
+    }
+
+    // Colleges directory: public read, client writes disabled
+    match /colleges/{collegeId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // User profiles: public read for directory/profile browsing;
+    // only the signed-in owner can create or update their own profile,
+    // and ordinary users cannot escalate verificationStatus or write ID proof fields
+    match /users/{uid} {
+      allow read: if true;
+      allow create: if isOwner(uid)
+        && request.resource.data.uid == request.auth.uid
+        && isValidRole(request.resource.data.role)
+        && hasValidAcademicId(request.resource.data)
+        && hasValidInitialVerificationStatus(request.resource.data)
+        && hasNoPrivateIdProofFields(request.resource.data);
+      allow update: if isOwner(uid)
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.role == resource.data.role
+        && hasValidAcademicId(request.resource.data)
+        && keepsVerificationStatusUnchanged()
+        && hasNoPrivateIdProofFields(request.resource.data);
+      allow delete: if false;
+    }
+
+    // Academic resources: public read when isPublic == true (or owner);
+    // only signed-in users can create resources under their own uid;
+    // only the resource owner can update or delete their resource
+    match /resources/{resourceId} {
+      allow read: if resource.data.isPublic == true
+        || (isSignedIn() && resource.data.uploadedByUid == request.auth.uid);
+
+      allow create: if isSignedIn()
+        && request.resource.data.uploadedByUid == request.auth.uid
+        && isValidResourcePayload(request.resource.data);
+
+      allow update: if isSignedIn()
+        && resource.data.uploadedByUid == request.auth.uid
+        && request.resource.data.uploadedByUid == resource.data.uploadedByUid
+        && isValidResourcePayload(request.resource.data);
+
+      allow delete: if isSignedIn()
+        && resource.data.uploadedByUid == request.auth.uid;
+    }
+  }
+}
