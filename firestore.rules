@@ -46,6 +46,8 @@ service cloud.firestore {
         && data.title.size() > 0
         && data.subject is string
         && data.subject.size() > 0
+        && data.fileUrl is string
+        && data.fileUrl.matches('^https://.+')
         && data.isPublic is bool;
     }
 

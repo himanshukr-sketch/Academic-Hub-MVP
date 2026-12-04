@@ -19,6 +19,12 @@ import {
 } from "./auth.js";
 import { isFirebaseConfigured } from "./firebase-config.js";
 import * as AcademicHubDB from "./db.js";
+import {
+  isCloudinaryConfigured,
+  validateAcademicFile,
+  uploadAcademicFile,
+  formatFileSize
+} from "./cloudinary.js";
 
 // Application State
 const state = {
@@ -299,7 +305,8 @@ async function router() {
 
     appContainer.innerHTML = Components.renderAddResourceScreen({
       authState,
-      isAuthLoading: !authState.initialized
+      isAuthLoading: !authState.initialized,
+      isCloudinaryConfigured: isCloudinaryConfigured()
     });
     bindAddResourceEvents();
     return;
@@ -582,15 +589,86 @@ function bindAddResourceEvents() {
   if (!form) return;
 
   const ALLOWED_TYPES = new Set(["Syllabus", "PYQ", "Notes", "Assignment", "Other"]);
+  const fileInput = document.getElementById("resource-file");
+  const selectedFileCard = document.getElementById("selected-file-info");
+  const selectedFileNameEl = document.getElementById("selected-file-name");
+  const selectedFileSizeEl = document.getElementById("selected-file-size");
+  const clearFileBtn = document.getElementById("btn-clear-selected-file");
+  const progressContainer = document.getElementById("upload-progress-container");
+  const progressLabel = document.getElementById("upload-progress-label");
+  const progressPercent = document.getElementById("upload-progress-percent");
+  const progressBar = document.getElementById("upload-progress-bar");
+  const submitBtn = document.getElementById("btn-publish-resource");
 
-  form.addEventListener("submit", async (e) => {
-    e.preventDefault();
+  let selectedFile = null;
+  let isUploading = false;
 
+  const clearAlert = () => {
     const alertBox = document.getElementById("add-resource-alert");
     if (alertBox) {
       alertBox.textContent = "";
       alertBox.hidden = true;
     }
+  };
+
+  const resetSelectedFile = () => {
+    selectedFile = null;
+    if (fileInput) fileInput.value = "";
+    if (selectedFileCard) selectedFileCard.hidden = true;
+    if (selectedFileNameEl) selectedFileNameEl.textContent = "";
+    if (selectedFileSizeEl) selectedFileSizeEl.textContent = "";
+  };
+
+  const setProgress = (percent, labelText) => {
+    if (!progressContainer) return;
+    progressContainer.hidden = false;
+    if (progressLabel && labelText) progressLabel.textContent = labelText;
+    if (progressPercent) progressPercent.textContent = `${percent}%`;
+    if (progressBar) progressBar.style.width = `${percent}%`;
+  };
+
+  const hideProgress = () => {
+    if (progressContainer) progressContainer.hidden = true;
+    if (progressBar) progressBar.style.width = "0%";
+    if (progressPercent) progressPercent.textContent = "0%";
+  };
+
+  if (fileInput) {
+    fileInput.addEventListener("change", () => {
+      clearAlert();
+      const file = fileInput.files && fileInput.files[0] ? fileInput.files[0] : null;
+      if (!file) {
+        resetSelectedFile();
+        return;
+      }
+
+      const validation = validateAcademicFile(file);
+      if (!validation.valid) {
+        resetSelectedFile();
+        showAddResourceAlert(validation.error, "error");
+        return;
+      }
+
+      selectedFile = file;
+      if (selectedFileNameEl) selectedFileNameEl.textContent = file.name;
+      if (selectedFileSizeEl) selectedFileSizeEl.textContent = formatFileSize(file.size);
+      if (selectedFileCard) selectedFileCard.hidden = false;
+    });
+  }
+
+  if (clearFileBtn) {
+    clearFileBtn.addEventListener("click", () => {
+      if (isUploading) return;
+      clearAlert();
+      resetSelectedFile();
+    });
+  }
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (isUploading) return;
+
+    clearAlert();
 
     if (!authState.user) {
       showAddResourceAlert("Please log in before publishing a resource.", "error");
@@ -601,8 +679,6 @@ function bindAddResourceEvents() {
     const title = (document.getElementById("resource-title")?.value || "").trim();
     const subject = (document.getElementById("resource-subject")?.value || "").trim();
     const description = (document.getElementById("resource-description")?.value || "").trim();
-    const fileUrl = (document.getElementById("resource-url")?.value || "").trim();
-    const submitBtn = document.getElementById("btn-publish-resource");
 
     if (!ALLOWED_TYPES.has(type)) {
       showAddResourceAlert("Please select a valid resource type.", "error");
@@ -620,9 +696,16 @@ function bindAddResourceEvents() {
       showAddResourceAlert("Please enter a short description.", "error");
       return;
     }
-    if (!fileUrl || !Components.isValidHttpUrl(fileUrl)) {
+
+    const fileValidation = validateAcademicFile(selectedFile);
+    if (!fileValidation.valid) {
+      showAddResourceAlert(fileValidation.error, "error");
+      return;
+    }
+
+    if (!isCloudinaryConfigured()) {
       showAddResourceAlert(
-        "Please enter a valid resource URL starting with http:// or https://.",
+        "Cloudinary is not configured yet. Add your Cloud Name and unsigned upload preset in js/cloudinary.js.",
         "error"
       );
       return;
@@ -637,12 +720,41 @@ function bindAddResourceEvents() {
       ACADEMIC_DATA.colleges.find((c) => c.id === collegeId)?.name ||
       collegeId;
 
+    isUploading = true;
     if (submitBtn) {
       submitBtn.disabled = true;
-      submitBtn.textContent = "Publishing...";
+      submitBtn.textContent = "Uploading...";
+    }
+    if (fileInput) fileInput.disabled = true;
+    if (clearFileBtn) clearFileBtn.disabled = true;
+
+    let uploadResult = null;
+    try {
+      setProgress(0, "Uploading file to Cloudinary...");
+      uploadResult = await uploadAcademicFile(selectedFile, (percent) => {
+        setProgress(percent, "Uploading file to Cloudinary...");
+      });
+    } catch (uploadErr) {
+      console.error("Cloudinary upload failed:", uploadErr);
+      hideProgress();
+      showAddResourceAlert(
+        uploadErr?.message || "File upload failed. No resource was saved.",
+        "error"
+      );
+      isUploading = false;
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = "Upload & Publish Resource";
+      }
+      if (fileInput) fileInput.disabled = false;
+      if (clearFileBtn) clearFileBtn.disabled = false;
+      return;
     }
 
     try {
+      setProgress(100, "Saving resource metadata to Firestore...");
+      if (submitBtn) submitBtn.textContent = "Publishing...";
+
       await AcademicHubDB.createResource({
         title,
         type,
@@ -653,22 +765,32 @@ function bindAddResourceEvents() {
         uploadedByRole: contributorRole,
         collegeId,
         collegeName,
-        fileUrl,
+        fileUrl: uploadResult.fileUrl,
+        fileName: uploadResult.fileName,
+        fileType: uploadResult.fileType,
+        fileSize: uploadResult.fileSize,
+        cloudinaryPublicId: uploadResult.cloudinaryPublicId,
+        cloudinaryResourceType: uploadResult.cloudinaryResourceType,
         isPublic: true
       });
 
+      showAddResourceAlert("Resource uploaded and published successfully!", "success");
       window.location.hash = `#/profile/${encodeURIComponent(authState.user.uid)}`;
-    } catch (err) {
-      console.error("Failed to publish resource:", err);
+    } catch (firestoreErr) {
+      console.error("Failed to save resource to Firestore after upload:", firestoreErr);
+      hideProgress();
       showAddResourceAlert(
-        err?.message || "Could not publish resource to Firestore. Please try again.",
+        `The file "${uploadResult.fileName}" uploaded to Cloudinary, but saving the resource in Firestore failed (${firestoreErr?.message || "unknown error"}). Please note that the uploaded file may need manual cleanup in Cloudinary.`,
         "error"
       );
     } finally {
+      isUploading = false;
       if (submitBtn) {
         submitBtn.disabled = false;
-        submitBtn.textContent = "Publish Resource";
+        submitBtn.textContent = "Upload & Publish Resource";
       }
+      if (fileInput) fileInput.disabled = false;
+      if (clearFileBtn) clearFileBtn.disabled = false;
     }
   });
 }
@@ -688,6 +810,15 @@ function bindResourceDetailEvents(legacySubject) {
   if (btnPrint) {
     btnPrint.addEventListener("click", () => {
       window.print();
+    });
+  }
+
+  const previewImg = document.getElementById("resource-image-preview");
+  const mediaErrorBox = document.getElementById("resource-media-error");
+  if (previewImg && mediaErrorBox) {
+    previewImg.addEventListener("error", () => {
+      previewImg.hidden = true;
+      mediaErrorBox.hidden = false;
     });
   }
 }
