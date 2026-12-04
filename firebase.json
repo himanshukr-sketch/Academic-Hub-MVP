@@ -1,8 +1,18 @@
 {
+  "firestore": {
+    "rules": "firestore.rules"
+  },
   "hosting": {
     "public": ".",
     "ignore": [
       "firebase.json",
+      "firestore.rules",
+      "firebase-debug.log*",
+      "README.md",
+      "academic-hub-*.pdf",
+      "reference/**",
+      "screenshot_*.png",
+      "test_screen.png",
       "**/.*",
       "**/node_modules/**"
     ],
