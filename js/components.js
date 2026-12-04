@@ -129,6 +129,42 @@ const Components = {
   },
 
   /**
+   * Renders an honest account verification status badge.
+   * Defaults to "Unverified" unless set by an authorized verification process.
+   */
+  renderVerificationStatusBadge(verificationStatus) {
+    if (verificationStatus === "verified") {
+      return `<span class="verification-status-pill verification-status-verified">✓ Verified</span>`;
+    }
+    if (verificationStatus === "pending_verification") {
+      return `<span class="verification-status-pill verification-status-pending">⏳ Pending Verification</span>`;
+    }
+    return `<span class="verification-status-pill verification-status-unverified">Unverified</span>`;
+  },
+
+  /**
+   * Renders the disabled College ID Proof upload section with a transparent privacy notice.
+   * Kept disabled in the frontend-only MVP until a secure private backend is available.
+   */
+  renderDisabledIdProofField(inputId = "signup-id-proof") {
+    return `
+      <div class="form-field id-proof-disabled-box">
+        <label for="${this.escapeHtml(inputId)}">Upload College ID Proof (Optional · Currently Disabled)</label>
+        <input
+          type="file"
+          id="${this.escapeHtml(inputId)}"
+          accept=".jpg,.jpeg,.png,.pdf"
+          disabled
+        />
+        <p class="id-proof-note">
+          Supported formats: JPG, JPEG, PNG, PDF. Submitted ID proof documents are intended for identity verification only.
+          To protect sensitive personal data, private ID proof upload is disabled in this frontend-only MVP until a secure backend verification workflow is added. Account status remains <strong>Unverified</strong>.
+        </p>
+      </div>
+    `;
+  },
+
+  /**
    * Filters and renders contributor cards for the College Page (#/college/:collegeId).
    */
   renderCollegeContributorsList({
@@ -419,6 +455,8 @@ const Components = {
     resources = [],
     activeType = "All",
     isOwnProfile = false,
+    authUser = null,
+    colleges = ACADEMIC_DATA.colleges,
     isLoading = false,
     error = ""
   } = {}) {
@@ -463,6 +501,86 @@ const Components = {
     }
 
     if (!profile) {
+      if (isOwnProfile && authUser) {
+        const collegesOptions = (colleges && colleges.length ? colleges : ACADEMIC_DATA.colleges)
+          .map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`)
+          .join("");
+
+        return `
+          <div>
+            ${headerNav("Complete Your Profile")}
+            <section class="auth-container">
+              <div class="auth-card">
+                <div class="auth-signed-in-badge">Account Signed In · Profile Setup Needed</div>
+                <h1>Complete Your Profile</h1>
+                <p class="subtitle">
+                  Your login account is active, but your Firestore profile record has not been saved yet.
+                  Fill in your academic details below to activate your public profile and resource publishing.
+                </p>
+
+                <div id="repair-profile-alert" class="auth-alert" hidden aria-live="polite"></div>
+
+                <form id="repair-profile-form" class="auth-form">
+                  <div class="form-field">
+                    <label for="repair-name">Full Name *</label>
+                    <input
+                      type="text"
+                      id="repair-name"
+                      name="name"
+                      value="${esc(authUser.displayName || "")}"
+                      placeholder="e.g. Aarav Sharma"
+                      required
+                    />
+                  </div>
+
+                  <div class="form-field">
+                    <label for="repair-email">Account Email</label>
+                    <input
+                      type="email"
+                      id="repair-email"
+                      value="${esc(authUser.email || "")}"
+                      disabled
+                    />
+                  </div>
+
+                  <div class="form-field">
+                    <label for="repair-college">College *</label>
+                    <select id="repair-college" name="college" required>
+                      ${collegesOptions}
+                    </select>
+                  </div>
+
+                  <div class="form-field">
+                    <label for="repair-role">Role *</label>
+                    <select id="repair-role" name="role" required>
+                      <option value="student">Student/Senior</option>
+                      <option value="teacher">Teacher/Faculty</option>
+                    </select>
+                  </div>
+
+                  <div class="form-field">
+                    <label for="repair-academic-id" id="repair-academic-id-label">Student ID / Roll Number *</label>
+                    <input
+                      type="text"
+                      id="repair-academic-id"
+                      name="academicId"
+                      placeholder="e.g. 2602031, 2026CSE031, BTECH/26/104"
+                      required
+                    />
+                  </div>
+
+                  ${this.renderDisabledIdProofField("repair-id-proof")}
+
+                  <button type="submit" class="btn-primary" id="btn-repair-profile-submit">
+                    Save & Complete Profile
+                  </button>
+                </form>
+              </div>
+            </section>
+          </div>
+        `;
+      }
+
       return `
         <div>
           ${headerNav("Not Found")}
@@ -476,7 +594,7 @@ const Components = {
 
     const isTeacher = profile.role === "teacher";
     const roleDisplay = isTeacher ? "Teacher / Faculty" : "Student / Senior";
-    const idLabel = isTeacher ? "Faculty ID" : "Student ID";
+    const idLabel = isTeacher ? "Faculty ID / Employee ID" : "Student ID / Roll Number";
 
     const resourceTypes = ["All", "Syllabus", "PYQ", "Notes", "Assignment", "Other"];
     const typePillsHtml = resourceTypes
@@ -536,6 +654,10 @@ const Components = {
               <tr>
                 <td class="label-col">${esc(idLabel)}</td>
                 <td class="value-col">${esc(profile.academicId || "—")}</td>
+              </tr>
+              <tr>
+                <td class="label-col">Verification Status</td>
+                <td class="value-col">${this.renderVerificationStatusBadge(profile.verificationStatus)}</td>
               </tr>
             </tbody>
           </table>
@@ -1330,10 +1452,21 @@ const Components = {
       : "";
 
     if (authState?.user) {
-      const profile = authState.profile || {};
-      const displayName = profile.name || authState.user.displayName || authState.user.email || "User";
-      const roleLabel = profile.roleLabel || (profile.role === "teacher" ? "Teacher/Faculty" : "Student/Senior");
-      const idLabel = profile.role === "teacher" ? "Faculty ID" : "Student ID";
+      const profile = authState.profile || null;
+      const displayName = profile?.name || authState.user.displayName || authState.user.email || "User";
+      const roleLabel =
+        profile?.roleLabel || (profile?.role === "teacher" ? "Teacher/Faculty" : "Student/Senior");
+      const idLabel = profile?.role === "teacher" ? "Faculty ID / Employee ID" : "Student ID / Roll Number";
+      const uid = esc(authState.user.uid);
+
+      const missingProfileNotice = !profile
+        ? `
+          <div class="auth-notice-box" role="status">
+            <strong>Profile Setup Incomplete:</strong> Your Firestore profile document was not found yet.
+            Click <strong>Complete My Profile</strong> to finish setting up your college, role, and ID.
+          </div>
+        `
+        : "";
 
       return `
         <div>
@@ -1354,36 +1487,42 @@ const Components = {
               <h1>${esc(displayName)}</h1>
               <p class="subtitle">Your test/MVP account session is active across page reloads.</p>
 
+              ${missingProfileNotice}
+
               <div class="info-card auth-profile-summary">
-                <div class="info-card-header">Saved Firestore Profile (users/${esc(authState.user.uid)})</div>
+                <div class="info-card-header">Saved Firestore Profile (users/${uid})</div>
                 <table class="info-table">
                   <tbody>
                     <tr>
                       <td class="label-col">Name</td>
-                      <td class="value-col">${esc(profile.name || "Not saved yet")}</td>
+                      <td class="value-col">${esc(profile?.name || "Not saved yet")}</td>
                     </tr>
                     <tr>
                       <td class="label-col">Email</td>
-                      <td class="value-col">${esc(profile.email || authState.user.email || "—")}</td>
+                      <td class="value-col">${esc(profile?.email || authState.user.email || "—")}</td>
                     </tr>
                     <tr>
                       <td class="label-col">College</td>
-                      <td class="value-col">${esc(profile.collegeName || "—")}</td>
+                      <td class="value-col">${esc(profile?.collegeName || "—")}</td>
                     </tr>
                     <tr>
                       <td class="label-col">Role</td>
-                      <td class="value-col">${esc(roleLabel)}</td>
+                      <td class="value-col">${profile ? esc(roleLabel) : "—"}</td>
                     </tr>
                     <tr>
                       <td class="label-col">${esc(idLabel)}</td>
-                      <td class="value-col">${esc(profile.academicId || "—")}</td>
+                      <td class="value-col">${esc(profile?.academicId || "—")}</td>
+                    </tr>
+                    <tr>
+                      <td class="label-col">Verification Status</td>
+                      <td class="value-col">${this.renderVerificationStatusBadge(profile?.verificationStatus)}</td>
                     </tr>
                   </tbody>
                 </table>
               </div>
 
               <div class="auth-logged-in-actions">
-                <a href="#/" class="btn-primary">Continue Browsing</a>
+                <a href="#/profile/${uid}" class="btn-primary">${profile ? "My Profile" : "Complete My Profile"}</a>
                 <button type="button" class="btn-secondary" id="btn-auth-logout">Logout</button>
               </div>
             </div>
@@ -1529,15 +1668,17 @@ const Components = {
               </div>
 
               <div class="form-field">
-                <label for="signup-academic-id" id="signup-academic-id-label">Student ID (Test/MVP)</label>
+                <label for="signup-academic-id" id="signup-academic-id-label">Student ID / Roll Number</label>
                 <input
                   type="text"
                   id="signup-academic-id"
                   name="academicId"
-                  placeholder="e.g. STU-2026-001"
+                  placeholder="e.g. 2602031, 2026CSE031, BTECH/26/104"
                   required
                 />
               </div>
+
+              ${this.renderDisabledIdProofField("signup-id-proof")}
 
               <button type="submit" class="btn-primary" id="btn-signup-submit">Create Test Account</button>
             </form>

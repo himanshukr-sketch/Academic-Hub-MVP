@@ -12,6 +12,8 @@ import {
   signUpWithEmail,
   loginWithEmail,
   logoutUser,
+  completeMissingUserProfile,
+  getCurrentAuthUser,
   subscribeToAuthChanges,
   getReadableAuthError
 } from "./auth.js";
@@ -217,6 +219,14 @@ async function router() {
     if (currentToken !== routeRenderToken) return;
 
     const isOwnProfile = Boolean(authState.user && authState.user.uid === userId);
+    if (!profile && isOwnProfile && !collegeDirectoryState.loaded) {
+      await ensureCollegesLoaded();
+      if (currentToken !== routeRenderToken) return;
+    }
+
+    const availableColleges = collegeDirectoryState.colleges.length
+      ? collegeDirectoryState.colleges
+      : ACADEMIC_DATA.colleges;
 
     appContainer.innerHTML = Components.renderProfileScreen({
       profile,
@@ -224,10 +234,14 @@ async function router() {
       resources,
       activeType: "All",
       isOwnProfile,
+      authUser: authState.user,
+      colleges: availableColleges,
       error
     });
     if (profile && !error) {
       bindProfileScreenEvents({ resources });
+    } else if (!profile && isOwnProfile && !error) {
+      bindProfileRepairEvents(userId);
     }
     return;
   }
@@ -454,6 +468,97 @@ function bindProfileScreenEvents({ resources }) {
         activeType: selectedType
       });
     });
+  });
+}
+
+/**
+ * Shared helper for flexible Student ID / Roll Number and Faculty ID / Employee ID labels.
+ */
+function bindFlexibleAcademicIdField(roleSelectId, labelId, inputId, appendRequiredStar = false) {
+  const roleSelect = document.getElementById(roleSelectId);
+  const academicIdLabel = document.getElementById(labelId);
+  const academicIdInput = document.getElementById(inputId);
+
+  if (!roleSelect || !academicIdLabel || !academicIdInput) return;
+
+  const syncAcademicIdField = () => {
+    const starSuffix = appendRequiredStar ? " *" : "";
+    if (roleSelect.value === "teacher") {
+      academicIdLabel.textContent = `Faculty ID / Employee ID${starSuffix}`;
+      academicIdInput.placeholder = "e.g. FAC-2026-001, EMP/CSE/42, 10428";
+    } else {
+      academicIdLabel.textContent = `Student ID / Roll Number${starSuffix}`;
+      academicIdInput.placeholder = "e.g. 2602031, 2026CSE031, BTECH/26/104";
+    }
+  };
+
+  roleSelect.addEventListener("change", syncAcademicIdField);
+  syncAcademicIdField();
+}
+
+/**
+ * Event Bindings for Profile Repair Form (#/profile/:uid when Firestore doc is missing)
+ */
+function bindProfileRepairEvents(uid) {
+  const form = document.getElementById("repair-profile-form");
+  if (!form) return;
+
+  bindFlexibleAcademicIdField("repair-role", "repair-academic-id-label", "repair-academic-id", true);
+
+  const alertBox = document.getElementById("repair-profile-alert");
+  const showRepairAlert = (message) => {
+    if (!alertBox) return;
+    alertBox.textContent = message;
+    alertBox.className = "auth-alert auth-alert-error";
+    alertBox.hidden = false;
+  };
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (alertBox) {
+      alertBox.textContent = "";
+      alertBox.hidden = true;
+    }
+
+    const name = document.getElementById("repair-name")?.value || "";
+    const collegeId = document.getElementById("repair-college")?.value || "eng-main";
+    const collegeList = collegeDirectoryState.colleges.length
+      ? collegeDirectoryState.colleges
+      : ACADEMIC_DATA.colleges;
+    const collegeName = collegeList.find((c) => c.id === collegeId)?.name || collegeId;
+    const role = document.getElementById("repair-role")?.value || "student";
+    const academicId = document.getElementById("repair-academic-id")?.value || "";
+    const submitBtn = document.getElementById("btn-repair-profile-submit");
+
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = "Saving Profile...";
+    }
+
+    try {
+      const result = await completeMissingUserProfile({
+        uid,
+        name,
+        email: authState.user?.email || "",
+        collegeId,
+        collegeName,
+        role,
+        academicId
+      });
+
+      authState.initialized = true;
+      authState.user = result.user;
+      authState.profile = result.profile;
+      renderHeaderAuth();
+      router();
+    } catch (err) {
+      showRepairAlert(getReadableAuthError(err));
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = "Save & Complete Profile";
+      }
+    }
   });
 }
 
@@ -823,24 +928,8 @@ function bindAuthScreenEvents() {
     });
   });
 
-  // Dynamic Student ID / Faculty ID field label & placeholder
-  const roleSelect = document.getElementById("signup-role");
-  const academicIdLabel = document.getElementById("signup-academic-id-label");
-  const academicIdInput = document.getElementById("signup-academic-id");
-
-  if (roleSelect && academicIdLabel && academicIdInput) {
-    const syncAcademicIdField = () => {
-      if (roleSelect.value === "teacher") {
-        academicIdLabel.textContent = "Faculty ID (Test/MVP)";
-        academicIdInput.placeholder = "e.g. FAC-2026-001";
-      } else {
-        academicIdLabel.textContent = "Student ID (Test/MVP)";
-        academicIdInput.placeholder = "e.g. STU-2026-001";
-      }
-    };
-    roleSelect.addEventListener("change", syncAcademicIdField);
-    syncAcademicIdField();
-  }
+  // Dynamic Student ID / Roll Number or Faculty ID / Employee ID label & placeholder
+  bindFlexibleAcademicIdField("signup-role", "signup-academic-id-label", "signup-academic-id");
 
   // Login Form Submit
   if (loginForm) {
@@ -910,11 +999,19 @@ function bindAuthScreenEvents() {
           academicId
         });
 
+        authState.initialized = true;
         authState.user = result.user;
         authState.profile = result.profile;
         renderHeaderAuth();
         router();
       } catch (err) {
+        const currentUser = getCurrentAuthUser();
+        if (currentUser) {
+          authState.initialized = true;
+          authState.user = currentUser;
+          authState.profile = null;
+          renderHeaderAuth();
+        }
         showAuthAlert(getReadableAuthError(err), "error");
       } finally {
         if (submitBtn) {

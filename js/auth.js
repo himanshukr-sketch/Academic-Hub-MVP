@@ -30,6 +30,9 @@ const ROLE_LABELS = {
   teacher: "Teacher/Faculty"
 };
 
+// Guards onAuthStateChanged from overwriting state during signup's Auth -> Firestore sequence
+let isSigningUp = false;
+
 /**
  * Ensures Firebase Web App credentials are configured before running Auth actions.
  */
@@ -39,6 +42,47 @@ function ensureFirebaseConfigured() {
       "Firebase Web App config is not set yet. Paste your academic-hub-mvp config into js/firebase-config.js."
     );
   }
+}
+
+/**
+ * Validates and builds a normalized Firestore users/{uid} profile object.
+ * Accepts flexible Student ID / Roll Number and Faculty ID / Employee ID strings.
+ */
+function buildProfilePayload({
+  uid,
+  name,
+  email,
+  collegeId,
+  collegeName,
+  role,
+  academicId
+}) {
+  const cleanName = String(name || "").trim();
+  const cleanEmail = String(email || "").trim();
+  const cleanAcademicId = String(academicId || "").trim();
+
+  if (!cleanName) {
+    throw new Error("Please enter your full name.");
+  }
+  if (!cleanAcademicId) {
+    throw new Error("Please enter your Student ID / Roll Number or Faculty ID / Employee ID.");
+  }
+
+  const normalizedRole = role === "teacher" ? "teacher" : "student";
+  const roleLabel = ROLE_LABELS[normalizedRole];
+
+  return {
+    uid,
+    name: cleanName,
+    email: cleanEmail,
+    collegeId,
+    collegeName,
+    role: normalizedRole,
+    roleLabel,
+    academicId: cleanAcademicId,
+    verificationStatus: "unverified",
+    createdAt: serverTimestamp()
+  };
 }
 
 /**
@@ -67,35 +111,103 @@ export async function signUpWithEmail({
 }) {
   ensureFirebaseConfigured();
 
-  const cleanName = name.trim();
-  const cleanEmail = email.trim();
-  const cleanAcademicId = academicId.trim();
-  const normalizedRole = role === "teacher" ? "teacher" : "student";
-  const roleLabel = ROLE_LABELS[normalizedRole];
+  const cleanEmail = String(email || "").trim();
+  const cleanName = String(name || "").trim();
+  const cleanAcademicId = String(academicId || "").trim();
 
-  const credential = await createUserWithEmailAndPassword(auth, cleanEmail, password);
-  const user = credential.user;
+  if (!cleanName) {
+    throw new Error("Please enter your full name.");
+  }
+  if (!cleanAcademicId) {
+    throw new Error("Please enter your Student ID / Roll Number or Faculty ID / Employee ID.");
+  }
 
-  await updateProfile(user, { displayName: cleanName });
+  isSigningUp = true;
+  try {
+    const credential = await createUserWithEmailAndPassword(auth, cleanEmail, password);
+    const user = credential.user;
 
-  const profileData = {
-    uid: user.uid,
-    name: cleanName,
-    email: cleanEmail,
+    await updateProfile(user, { displayName: cleanName });
+
+    const profileData = buildProfilePayload({
+      uid: user.uid,
+      name: cleanName,
+      email: cleanEmail || user.email,
+      collegeId,
+      collegeName,
+      role,
+      academicId: cleanAcademicId
+    });
+
+    await setDoc(doc(db, "users", user.uid), profileData);
+
+    return {
+      user,
+      profile: profileData
+    };
+  } finally {
+    isSigningUp = false;
+  }
+}
+
+/**
+ * Safely creates a missing Firestore users/{uid} document for an already
+ * authenticated user without overwriting any existing profile document.
+ */
+export async function completeMissingUserProfile({
+  uid,
+  name,
+  email,
+  collegeId,
+  collegeName,
+  role,
+  academicId
+}) {
+  ensureFirebaseConfigured();
+
+  const currentUser = auth.currentUser;
+  if (!currentUser || currentUser.uid !== uid) {
+    throw new Error("You can only complete your own signed-in profile.");
+  }
+
+  const userRef = doc(db, "users", uid);
+  const existingSnap = await getDoc(userRef);
+  if (existingSnap.exists()) {
+    return {
+      user: currentUser,
+      profile: existingSnap.data(),
+      alreadyExisted: true
+    };
+  }
+
+  const profileData = buildProfilePayload({
+    uid,
+    name,
+    email: email || currentUser.email,
     collegeId,
     collegeName,
-    role: normalizedRole,
-    roleLabel,
-    academicId: cleanAcademicId,
-    createdAt: serverTimestamp()
-  };
+    role,
+    academicId
+  });
 
-  await setDoc(doc(db, "users", user.uid), profileData);
+  await setDoc(userRef, profileData);
+
+  if (!currentUser.displayName || currentUser.displayName !== profileData.name) {
+    await updateProfile(currentUser, { displayName: profileData.name });
+  }
 
   return {
-    user,
-    profile: profileData
+    user: currentUser,
+    profile: profileData,
+    alreadyExisted: false
   };
+}
+
+/**
+ * Returns the current Firebase Auth user (or null).
+ */
+export function getCurrentAuthUser() {
+  return isFirebaseConfigured() ? auth.currentUser : null;
 }
 
 /**
@@ -133,6 +245,10 @@ export function subscribeToAuthChanges(callback) {
   }
 
   return onAuthStateChanged(auth, async (user) => {
+    if (isSigningUp) {
+      return;
+    }
+
     if (!user) {
       callback({ user: null, profile: null });
       return;
