@@ -926,7 +926,7 @@ function downloadSyllabusDocument(subject) {
  */
 function generateSyllabusTextFile(subject) {
   let text = `===================================================================\n`;
-  text += `                     ACADEMIC HUB — VERIFIED SYLLABUS              \n`;
+  text += `                       ACADLY — VERIFIED SYLLABUS                  \n`;
   text += `===================================================================\n\n`;
   text += `Subject:      ${subject.name} (${subject.code})\n`;
   text += `Course:       ${subject.courseId.toUpperCase()} — Branch: ${subject.branchId.toUpperCase()}\n`;
@@ -950,7 +950,7 @@ function generateSyllabusTextFile(subject) {
   });
 
   text += `===================================================================\n`;
-  text += `Verified document retrieved from Academic Hub for offline study.\n`;
+  text += `Verified document retrieved from Acadly for offline study.\n`;
   text += `===================================================================\n`;
   return text;
 }

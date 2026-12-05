@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36" fill="none" role="img" aria-label="Acadly logo">
+  <!-- Connected Academic Network Nodes -->
+  <path d="M10 10.5L18 6.5L26 10.5" stroke="#385C91" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" opacity="0.72" />
+  <circle cx="10" cy="10.5" r="2.2" fill="#385C91" />
+  <circle cx="26" cy="10.5" r="2.2" fill="#385C91" />
+  <circle cx="18" cy="6.5" r="2.8" fill="#B38A59" />
+
+  <!-- Open Book Symbol -->
+  <path d="M18 16C14.5 14 9.5 14 6 15.5V28.5C9.5 27 14.5 27 18 29" stroke="#385C91" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M18 16C21.5 14 26.5 14 30 15.5V28.5C26.5 27 21.5 27 18 29" stroke="#385C91" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M18 16V29" stroke="#385C91" stroke-width="2" stroke-linecap="round" />
+</svg>

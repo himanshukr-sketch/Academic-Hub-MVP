@@ -1,6 +1,6 @@
-# Academic Hub — College Academic Resource Platform (MVP)
+# Acadly — College Academic Resource Platform
 
-> **Project:** Academic Hub
+> **Brand:** Acadly (*Your Campus. Your Academics.*)
 >
 > **Author:** Himanshu Kumar
 >
@@ -10,7 +10,7 @@
 
 ## 1. Overview & Purpose
 
-**Academic Hub** is a college-organized academic resource platform built with a zero-build frontend architecture. It helps students discover colleges, browse **Teacher / Faculty** and **Student / Senior** contributor profiles, upload study materials (`Syllabus`, `PYQ`, `Notes`, `Assignment`, `Other`), and preview or download shared documents directly in the browser.
+**Acadly** is a college-organized academic resource platform built with a zero-build frontend architecture. It helps students discover colleges, browse **Teacher / Faculty** and **Student / Senior** contributor profiles, upload study materials (`Syllabus`, `PYQ`, `Notes`, `Assignment`, `Other`), and preview or download shared documents directly in the browser.
 
 - **Public visitors (no login required)** can search colleges, browse contributor directories, filter resources by category, preview uploaded PDFs and images inline, and read or download all 9 preserved first-year syllabi.
 - **Signed-in contributors** (`Student/Senior` or `Teacher/Faculty`) can create an account, maintain a public contributor profile, and upload public PDF or image resources via Cloudinary.
@@ -172,9 +172,9 @@ Each record is written through `createDocIfMissing()`, which skips document IDs 
 
 ```text
 Academic-Hub-MVP/
-├── index.html                        # App shell, header navigation, and script entrypoints
+├── index.html                        # App shell, favicon, header brand/navigation, and script entrypoints
 ├── css/
-│   └── styles.css                    # Academic theme, responsive layouts (mobile/tablet/desktop), print styles
+│   └── styles.css                    # Acadly theme, responsive layouts (mobile/tablet/desktop), print styles
 ├── js/
 │   ├── app.js                        # Hash router, state persistence, auth/form/upload event handlers
 │   ├── auth.js                       # Firebase Auth sign-up, login, logout, profile creation & repair
@@ -184,6 +184,9 @@ Academic-Hub-MVP/
 │   ├── db.js                         # Firestore queries, resource creation, and seedDatabase() utility
 │   └── firebase-config.js            # Firebase Web SDK v10.14.1 initialization (App, Auth, Firestore)
 ├── assets/
+│   ├── icons/
+│   │   ├── acadly-logo.svg           # Vector header/hero open-book + academic nodes brand mark
+│   │   └── favicon.svg               # Matching SVG browser tab favicon
 │   └── docs/
 │       └── Chemistry_Syllabus.pdf    # Offline Chemistry syllabus PDF asset
 ├── firestore.rules                   # Cloud Firestore authorization & payload validation rules
