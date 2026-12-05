@@ -22,7 +22,7 @@ const Components = {
       return `
         <div class="college-status-box college-status-error">
           <p>${esc(error)}</p>
-          <button type="button" class="btn-secondary" id="btn-retry-colleges" style="width: auto; margin-top: 12px;">
+          <button type="button" class="btn-secondary btn-inline-action" id="btn-retry-colleges">
             Try Again
           </button>
         </div>
@@ -49,7 +49,7 @@ const Components = {
       return `
         <div class="college-status-box">
           <p>No colleges match "<strong>${esc(searchQuery.trim())}</strong>".</p>
-          <button type="button" class="btn-secondary" id="btn-empty-clear-search" style="width: auto; margin-top: 12px;">
+          <button type="button" class="btn-secondary btn-inline-action" id="btn-empty-clear-search">
             Clear Search
           </button>
         </div>
@@ -61,13 +61,21 @@ const Components = {
         (college) => `
           <a href="#/college/${esc(college.id)}" class="subject-card college-card" data-college-id="${esc(college.id)}">
             <div class="subject-card-left">
-              <span class="college-icon" aria-hidden="true">🏫</span>
+              <span class="college-icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M3 21h18" />
+                  <path d="M5 21V9l7-4 7 4v12" />
+                  <path d="M9 21v-6h6v6" />
+                  <path d="M9 11h.01" />
+                  <path d="M15 11h.01" />
+                </svg>
+              </span>
               <div class="college-card-text">
                 <span class="subject-name">${esc(college.name)}</span>
                 ${college.location ? `<span class="college-location-tag">${esc(college.location)}</span>` : ""}
               </div>
             </div>
-            <span class="subject-chevron">›</span>
+            <span class="subject-chevron" aria-hidden="true">›</span>
           </a>
         `
       )
@@ -84,8 +92,12 @@ const Components = {
     return `
       <section class="selection-container">
         <div class="selection-card college-search-card">
-          <h1>Academic Hub</h1>
-          <p class="subtitle">Search and select your college to explore academic resources.</p>
+          <div class="brand-hero-mark">
+            <img src="assets/icons/acadly-logo.svg" alt="" class="hero-logo-icon" width="40" height="40">
+            <span class="brand-tagline-pill">Your Campus. Your Academics.</span>
+          </div>
+          <h1>Acadly</h1>
+          <p class="subtitle">Search and select your college to explore shared syllabi, PYQs, notes, and academic resources.</p>
           <hr />
 
           <div class="college-search-field">
@@ -205,29 +217,27 @@ const Components = {
     return filtered
       .map((person) => {
         const uid = person.uid || person.id;
-        const count = resourceCountsByUid[uid] || 0;
-        const countText = count === 1 ? "1 shared resource" : `${count} shared resources`;
         const personCollege = person.collegeName || collegeName || "College";
         const isTeacher = person.role === "teacher";
         const roleDisplay = isTeacher ? "Teacher / Faculty" : "Student / Senior";
+        const shortDetail = String(person.department || person.course || person.branch || "").trim();
 
         return `
-          <div class="contributor-card">
+          <article class="contributor-card contributor-profile-card">
             <div class="contributor-main">
-              <div class="contributor-name-row">
+              <div class="contributor-card-header">
                 <h3 class="contributor-name">${esc(person.name || "Unnamed Contributor")}</h3>
                 ${this.renderRoleBadge(person.role, roleDisplay)}
               </div>
-              <div class="contributor-meta">
-                <span><strong>College:</strong> ${esc(personCollege)}</span>
-                ${person.academicId ? `<span><strong>ID:</strong> ${esc(person.academicId)}</span>` : ""}
-                <span>${esc(countText)}</span>
-              </div>
+              <p class="contributor-college">${esc(personCollege)}</p>
+              ${shortDetail ? `<p class="contributor-detail">${esc(shortDetail)}</p>` : ""}
             </div>
-            <a href="#/profile/${esc(uid)}" class="btn-view-profile">
-              View Profile <span>›</span>
-            </a>
-          </div>
+            <div class="contributor-card-footer">
+              <a href="#/profile/${esc(uid)}" class="btn-view-profile">
+                View Profile <span aria-hidden="true">›</span>
+              </a>
+            </div>
+          </article>
         `;
       })
       .join("");
@@ -278,7 +288,7 @@ const Components = {
           ${headerNav("College")}
           <div class="college-status-box college-status-error">
             <p>${esc(error)}</p>
-            <a href="#/" class="btn-secondary" style="width: auto; margin-top: 12px;">Back to Colleges</a>
+            <a href="#/" class="btn-secondary btn-inline-action">Back to Colleges</a>
           </div>
         </div>
       `;
@@ -290,7 +300,7 @@ const Components = {
           ${headerNav("Not Found")}
           <div class="college-status-box">
             <p>College "<strong>${esc(collegeId)}</strong>" was not found.</p>
-            <a href="#/" class="btn-secondary" style="width: auto; margin-top: 12px;">Back to Colleges</a>
+            <a href="#/" class="btn-secondary btn-inline-action">Back to Colleges</a>
           </div>
         </div>
       `;
@@ -335,7 +345,7 @@ const Components = {
           </div>
         </div>
 
-        <div id="college-contributors-list" class="contributor-list">
+        <div id="college-contributors-list" class="contributor-grid">
           ${this.renderCollegeContributorsList({
             contributors,
             resourceCountsByUid,
@@ -372,6 +382,30 @@ const Components = {
   },
 
   /**
+   * Formats Firestore Timestamps, serialized timestamps, or Date strings cleanly.
+   * Returns "" when unavailable so cards omit missing date metadata gracefully.
+   */
+  formatResourceDate(value) {
+    if (!value) return "";
+    let dateObj = null;
+
+    if (typeof value?.toDate === "function") {
+      dateObj = value.toDate();
+    } else if (typeof value?.seconds === "number") {
+      dateObj = new Date(value.seconds * 1000);
+    } else if (value instanceof Date || typeof value === "string" || typeof value === "number") {
+      dateObj = new Date(value);
+    }
+
+    if (!dateObj || Number.isNaN(dateObj.getTime())) return "";
+    return dateObj.toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric"
+    });
+  },
+
+  /**
    * Filters and renders academic resources (shared by Profile Page and College Page).
    */
   renderProfileResourcesList({
@@ -386,18 +420,33 @@ const Components = {
       (res) => activeType === "All" || (res.type || "Other") === activeType
     );
 
+    const emptyIcon = `
+      <span class="empty-state-icon" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+          <polyline points="14 2 14 8 20 8" />
+          <line x1="9" y1="13" x2="15" y2="13" />
+          <line x1="9" y1="17" x2="13" y2="17" />
+        </svg>
+      </span>
+    `;
+
     if (resources.length === 0) {
       return `
-        <div class="college-status-box">
-          ${esc(emptyMessage)}
+        <div class="college-status-box resource-empty-state">
+          ${emptyIcon}
+          <p class="empty-state-title">${esc(emptyMessage)}</p>
+          <p class="empty-state-hint">Published study materials such as syllabi, PYQs, and notes will appear here.</p>
         </div>
       `;
     }
 
     if (filtered.length === 0) {
       return `
-        <div class="college-status-box">
-          No <strong>${esc(activeType)}</strong> resources found.
+        <div class="college-status-box resource-empty-state">
+          ${emptyIcon}
+          <p class="empty-state-title">No <strong>${esc(activeType)}</strong> resources found.</p>
+          <p class="empty-state-hint">Select another category filter above to view available resources.</p>
         </div>
       `;
     }
@@ -406,42 +455,72 @@ const Components = {
       .map((res) => {
         const typeLabel = res.type || "Other";
         const resourceId = res.id || "";
+        const titleText = res.title || "Untitled Resource";
         const actionLabel = res.legacySubjectId ? "View Syllabus" : "View Resource";
-        const actionLink = resourceId
-          ? `<a href="#/resource/${esc(resourceId)}" class="btn-view-profile">${actionLabel} <span>›</span></a>`
+        const hasExternalFile = Boolean(res.fileUrl && this.isValidHttpUrl(res.fileUrl));
+        const downloadUrl = hasExternalFile ? this.getResourceDownloadUrl(res.fileUrl) : "";
+        const formattedDate = this.formatResourceDate(res.createdAt);
+
+        const metaItems = [];
+        if (res.subject) {
+          metaItems.push(`<span class="resource-meta-item">${esc(res.subject)}</span>`);
+        }
+        if (res.semester) {
+          metaItems.push(`<span class="resource-meta-item">Sem ${esc(res.semester)}</span>`);
+        }
+        if (showContributor && res.uploadedByName) {
+          const uploaderHtml = res.uploadedByUid
+            ? `<a href="#/profile/${esc(res.uploadedByUid)}" class="inline-profile-link">${esc(res.uploadedByName)}</a>`
+            : esc(res.uploadedByName);
+          metaItems.push(`<span class="resource-meta-item">By ${uploaderHtml}</span>`);
+        }
+        if (formattedDate) {
+          metaItems.push(`<span class="resource-meta-item resource-meta-date">${esc(formattedDate)}</span>`);
+        }
+
+        const metaRowHtml = metaItems.length
+          ? `<div class="resource-meta-row">${metaItems.join('<span class="resource-meta-dot" aria-hidden="true">·</span>')}</div>`
           : "";
 
-        const contributorMeta =
-          showContributor && res.uploadedByName
-            ? `<span><strong>Shared by:</strong> ${
-                res.uploadedByUid
-                  ? `<a href="#/profile/${esc(res.uploadedByUid)}" class="inline-profile-link">${esc(res.uploadedByName)}</a>`
-                  : esc(res.uploadedByName)
-              }</span>`
+        const viewActionHtml = resourceId
+          ? `<a href="#/resource/${esc(resourceId)}" class="btn-view-profile">${actionLabel} <span aria-hidden="true">›</span></a>`
+          : "";
+
+        const downloadActionHtml =
+          hasExternalFile && downloadUrl
+            ? `<a
+                href="${esc(downloadUrl)}"
+                download="${esc(res.fileName || "academic-resource")}"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="btn-resource-download"
+                aria-label="Download ${esc(titleText)}"
+              ><span aria-hidden="true">↓</span> Download</a>`
+            : "";
+
+        const actionsHtml =
+          viewActionHtml || downloadActionHtml
+            ? `<div class="resource-card-actions">${downloadActionHtml}${viewActionHtml}</div>`
             : "";
 
         return `
-          <div class="contributor-card resource-card">
-            <div class="contributor-main">
-              <div class="contributor-name-row">
-                <span class="resource-type-tag">${esc(typeLabel)}</span>
-                <h3 class="contributor-name">
+          <article class="contributor-card resource-card">
+            <div class="resource-card-body">
+              <div class="resource-card-top">
+                <h3 class="resource-title">
                   ${
                     resourceId
-                      ? `<a href="#/resource/${esc(resourceId)}" class="resource-title-link">${esc(res.title || "Untitled Resource")}</a>`
-                      : esc(res.title || "Untitled Resource")
+                      ? `<a href="#/resource/${esc(resourceId)}" class="resource-title-link">${esc(titleText)}</a>`
+                      : esc(titleText)
                   }
                 </h3>
+                <span class="resource-type-tag">${esc(typeLabel)}</span>
               </div>
-              <div class="contributor-meta">
-                ${res.subject ? `<span><strong>Subject:</strong> ${esc(res.subject)}</span>` : ""}
-                ${res.semester ? `<span><strong>Semester:</strong> ${esc(res.semester)}</span>` : ""}
-                ${contributorMeta}
-              </div>
+              ${metaRowHtml}
               ${res.description ? `<p class="resource-desc">${esc(res.description)}</p>` : ""}
             </div>
-            ${actionLink}
-          </div>
+            ${actionsHtml}
+          </article>
         `;
       })
       .join("");
@@ -496,7 +575,7 @@ const Components = {
           ${headerNav("Profile")}
           <div class="college-status-box college-status-error">
             <p>${esc(error)}</p>
-            <a href="#/" class="btn-secondary" style="width: auto; margin-top: 12px;">Back to Colleges</a>
+            <a href="#/" class="btn-secondary btn-inline-action">Back to Colleges</a>
           </div>
         </div>
       `;
@@ -588,7 +667,7 @@ const Components = {
           ${headerNav("Not Found")}
           <div class="college-status-box">
             <p>Profile "<strong>${esc(userId)}</strong>" was not found.</p>
-            <a href="#/" class="btn-secondary" style="width: auto; margin-top: 12px;">Back to Colleges</a>
+            <a href="#/" class="btn-secondary btn-inline-action">Back to Colleges</a>
           </div>
         </div>
       `;
@@ -653,6 +732,14 @@ const Components = {
                 <th scope="row" class="label-col">College</th>
                 <td class="value-col">${esc(profile.collegeName || "—")}</td>
               </tr>
+              ${
+                profile.department || profile.course || profile.branch
+                  ? `<tr>
+                      <th scope="row" class="label-col">${isTeacher ? "Department" : "Course / Branch"}</th>
+                      <td class="value-col">${esc(profile.department || profile.course || profile.branch)}</td>
+                    </tr>`
+                  : ""
+              }
               <tr>
                 <th scope="row" class="label-col">${esc(idLabel)}</th>
                 <td class="value-col">${esc(profile.academicId || "—")}</td>
@@ -1005,7 +1092,7 @@ const Components = {
           ${headerNav("Resource")}
           <div class="college-status-box college-status-error">
             <p>${esc(error)}</p>
-            <a href="#/" class="btn-secondary" style="width: auto; margin-top: 12px;">Back to Colleges</a>
+            <a href="#/" class="btn-secondary btn-inline-action">Back to Colleges</a>
           </div>
         </div>
       `;
@@ -1017,7 +1104,7 @@ const Components = {
           ${headerNav("Unavailable")}
           <div class="college-status-box">
             <p>Resource "<strong>${esc(resourceId)}</strong>" was not found or is not publicly available.</p>
-            <a href="#/" class="btn-secondary" style="width: auto; margin-top: 12px;">Back to Colleges</a>
+            <a href="#/" class="btn-secondary btn-inline-action">Back to Colleges</a>
           </div>
         </div>
       `;
@@ -1247,7 +1334,7 @@ const Components = {
             <h1 class="screen-title" style="margin-bottom: 0;">${esc(resource.title || "Untitled Resource")}</h1>
           </div>
           <p class="screen-subtitle" style="margin-top: 6px;">
-            ${esc(resource.subject || "Academic Resource")} · ${esc(resource.collegeName || "Academic Hub")}
+            ${esc(resource.subject || "Academic Resource")} · ${esc(resource.collegeName || "Acadly")}
           </p>
         </div>
 
@@ -1357,7 +1444,11 @@ const Components = {
     return `
       <section class="selection-container">
         <div class="selection-card">
-          <h1>Academic Hub</h1>
+          <div class="brand-hero-mark">
+            <img src="assets/icons/acadly-logo.svg" alt="" class="hero-logo-icon" width="40" height="40">
+            <span class="brand-tagline-pill">Your Campus. Your Academics.</span>
+          </div>
+          <h1>Acadly</h1>
           <p class="subtitle">Find your verified academic syllabus in one place.</p>
           <hr />
 
@@ -1457,7 +1548,7 @@ const Components = {
 
         <!-- Subject List Rows -->
         <div class="subject-list">
-          ${subjectRows.length > 0 ? subjectRows : '<p style="padding: 24px; text-align: center; color: #666;">No subjects found for this semester.</p>'}
+          ${subjectRows.length > 0 ? subjectRows : '<div class="college-status-box">No subjects found for this semester.</div>'}
         </div>
       </div>
     `;
@@ -1475,7 +1566,10 @@ const Components = {
           <div class="nav-header">
             <a href="#/subjects" class="btn-back"><span>←</span> Back to Subjects</a>
           </div>
-          <p>Subject not found.</p>
+          <div class="college-status-box">
+            <p>Subject not found.</p>
+            <a href="#/subjects" class="btn-secondary btn-inline-action">Back to Subjects</a>
+          </div>
         </div>
       `;
     }
@@ -1583,7 +1677,10 @@ const Components = {
           <div class="nav-header">
             <a href="#/subjects" class="btn-back"><span>←</span> Back to Subject Details</a>
           </div>
-          <p>Syllabus not found.</p>
+          <div class="college-status-box">
+            <p>Syllabus not found.</p>
+            <a href="#/subjects" class="btn-secondary btn-inline-action">Back to Subjects</a>
+          </div>
         </div>
       `;
     }
@@ -1779,8 +1876,8 @@ const Components = {
 
         <section class="auth-container">
           <div class="auth-card">
-            <h1>Academic Hub Account</h1>
-            <p class="subtitle">Sign in or create a test account. Public syllabus browsing works without login.</p>
+            <h1>Acadly Account</h1>
+            <p class="subtitle">Sign in or create a test account. Public resource browsing works without login.</p>
 
             <div class="auth-mvp-notice">
               <strong>Test / Sample MVP Accounts Only:</strong> Do not enter real passwords or sensitive personal information.
